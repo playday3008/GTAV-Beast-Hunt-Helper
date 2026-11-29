@@ -8,6 +8,8 @@ const Hook = ScriptHookZig.Hook;
 const Types = ScriptHookZig.Types;
 const Joaat = ScriptHookZig.Joaat;
 const Natives = @import("natives.zig");
+const route = @import("route.zig");
+const scriptCursor = @import("script_cursor.zig");
 
 const root = @import("root");
 
@@ -16,6 +18,9 @@ const CHECKPOINT_COUNT = 11;
 const MAX_PATH_COUNT = 64;
 const NODES_PER_PATH = 4;
 const PATH_NODE_RADIUS = 17.0;
+const PATH_NODE_MARKER_RADIUS = 4.0;
+const CLUE_MARKER_RADIUS = 2.5;
+const CHECKPOINT_MATRIX_SLOTS = 1 + CHECKPOINT_COUNT * (1 + CHECKPOINT_COUNT);
 
 var g_offset: struct {
     iSPInitBitset: c_int,
@@ -23,6 +28,42 @@ var g_offset: struct {
     iBHPathIndexes: c_int,
     sBHPath: c_int,
 } = undefined;
+
+const CheckpointMatrix = extern struct {
+    size: u64,
+    data: [CHECKPOINT_COUNT]extern struct {
+        size: u64,
+        data: [CHECKPOINT_COUNT]i64,
+
+        comptime {
+            const expected_size = @sizeOf(u64) + CHECKPOINT_COUNT * @sizeOf(i64);
+            if (@sizeOf(@This()) != expected_size) {
+                @compileError(std.fmt.comptimePrint(
+                    "Size of {s} isn't 0x{X}, it's 0x{X}",
+                    .{
+                        @typeName(@This()),
+                        expected_size,
+                        @sizeOf(@This()),
+                    },
+                ));
+            }
+        }
+    },
+
+    comptime {
+        const expected_size = @sizeOf(u64) + CHECKPOINT_COUNT * (@sizeOf(u64) + CHECKPOINT_COUNT * @sizeOf(i64));
+        if (@sizeOf(@This()) != expected_size) {
+            @compileError(std.fmt.comptimePrint(
+                "Size of {s} isn't 0x{X}, it's 0x{X}",
+                .{
+                    @typeName(@This()),
+                    expected_size,
+                    @sizeOf(@This()),
+                },
+            ));
+        }
+    }
+};
 
 var g: struct {
     iSPInitBitset: *packed struct(u64) {
@@ -75,41 +116,8 @@ var g: struct {
             }
         }
     },
-    iBHPathIndexes: *extern struct {
-        size: u64,
-        data: [CHECKPOINT_COUNT]extern struct {
-            size: u64,
-            data: [CHECKPOINT_COUNT]i64,
-
-            comptime {
-                const expected_size = @sizeOf(u64) + CHECKPOINT_COUNT * @sizeOf(i64);
-                if (@sizeOf(@This()) != expected_size) {
-                    @compileError(std.fmt.comptimePrint(
-                        "Size of {s} isn't 0x{X}, it's 0x{X}",
-                        .{
-                            @typeName(@This()),
-                            expected_size,
-                            @sizeOf(@This()),
-                        },
-                    ));
-                }
-            }
-        },
-
-        comptime {
-            const expected_size = @sizeOf(u64) + CHECKPOINT_COUNT * (@sizeOf(u64) + CHECKPOINT_COUNT * @sizeOf(i64));
-            if (@sizeOf(@This()) != expected_size) {
-                @compileError(std.fmt.comptimePrint(
-                    "Size of {s} isn't 0x{X}, it's 0x{X}",
-                    .{
-                        @typeName(@This()),
-                        expected_size,
-                        @sizeOf(@This()),
-                    },
-                ));
-            }
-        }
-    },
+    iBHPathIndexes: *CheckpointMatrix,
+    reversePath: *CheckpointMatrix,
     sBHPath: *extern struct {
         size: u64,
         data: [MAX_PATH_COUNT]extern struct {
@@ -324,15 +332,21 @@ fn main() Hook.Error!void {
         .vBHCheckpoints = @ptrCast(try Hook.getGlobalPtr(g_offset.vBHCheckpoints)),
         // Get current Beast Hunt path indexes
         .iBHPathIndexes = @ptrCast(try Hook.getGlobalPtr(g_offset.iBHPathIndexes)),
+        // Direction flags occupy the matrix between the path indexes and the path nodes.
+        .reversePath = @ptrCast(try Hook.getGlobalPtr(g_offset.iBHPathIndexes + CHECKPOINT_MATRIX_SLOTS)),
         // Get current Beast Hunt path nodes
         .sBHPath = @ptrCast(try Hook.getGlobalPtr(g_offset.sBHPath)),
     };
 
     log.debug("Global pointers initialized successfully", .{});
 
-    // Reset visited paths nodes
-    log.info("Resetting visited paths nodes...", .{});
-    resetVisited();
+    if (gameVersion == .VER_1_0_3095_0) {
+        cursorReader.threads = scriptCursor.findThreadArray();
+        if (cursorReader.threads == null) {
+            log.warn("Could not locate the game script table. Using proximity-based route tracking.", .{});
+        }
+    }
+    resetHuntTracking();
 
     // Print globals for debugging
     log.debug("Dumping globals for debugging...", .{});
@@ -345,9 +359,9 @@ fn main() Hook.Error!void {
     }
 }
 
-// As path state is stored here, reloading the script will reset
-// path between checkpoints but not the checkpoints themselves.
-var visitedPathsNodes: [MAX_PATH_COUNT][NODES_PER_PATH]?bool = undefined;
+var cursorReader = scriptCursor.Reader{};
+var routeProgress = route.Progress{};
+var lastTarget: ?route.Target = null;
 
 // Track previous state to log only on changes
 var prevBeastState: struct {
@@ -400,7 +414,7 @@ fn update() Hook.Error!void {
         g.iSPInitBitset.BEAST_LAST_PEYOTE_DAY != 7 or
         playerModel != Joaat.atStringHash(u32, "IG_ORLEANS"))
     {
-        resetVisited();
+        resetHuntTracking();
         return;
     }
 
@@ -419,178 +433,61 @@ fn update() Hook.Error!void {
         }
     }
 
-    // Path drawing and node visiting
-    {
-        const currentCP = g.iSPInitBitset.BEAST_CURRENT_CHECKPOINT;
-        const nextCP = g.iSPInitBitset.BEAST_NEXT_CHECKPOINT;
-        const pathIndex = g.iBHPathIndexes.data[currentCP].data[nextCP];
+    const current = g.iSPInitBitset.BEAST_CURRENT_CHECKPOINT;
+    const next = g.iSPInitBitset.BEAST_NEXT_CHECKPOINT;
+    if (current >= CHECKPOINT_COUNT or next >= CHECKPOINT_COUNT or current == next) return;
 
-        // Path index can be -1 if there's no valid path between checkpoints
-        if (pathIndex < 0 or pathIndex >= MAX_PATH_COUNT) {
-            log.warn("Invalid path index {d} between checkpoints {d} and {d}", .{ pathIndex, currentCP, nextCP });
-            return;
-        }
-        const index: usize = @intCast(pathIndex);
-        const path = g.sBHPath.data[index];
-        const visitedNodes = &visitedPathsNodes[index];
+    const path_index = g.iBHPathIndexes.data[current].data[next];
+    if (path_index < 0 or path_index >= MAX_PATH_COUNT) return;
+    const path = g.sBHPath.data[@intCast(path_index)];
+    if (path.length > NODES_PER_PATH) return;
+    const length: usize = @intCast(path.length);
+    const reverse = g.reversePath.data[current].data[next] != 0;
+    if (routeProgress.begin(current, next, reverse)) {
+        lastTarget = null;
+        log.info("Route {d} -> {d}: {s} ({d} intermediate nodes)", .{
+            current, next, if (reverse) "reverse" else "forward", length,
+        });
+    }
 
-        // Draw path from current to next checkpoint
-        // through all nodes
-        {
-            const currentCheckpointPos = g.vBHCheckpoints.data[currentCP];
-            const nextCheckpointPos = g.vBHCheckpoints.data[nextCP];
-
-            // Current checkpoint to first node
-            try Natives.Graphics.drawLine(
-                currentCheckpointPos,
-                path.nodes[0],
-                255,
-                255,
-                0,
-                255,
-            );
-
-            // Last node to next checkpoint
-            try Natives.Graphics.drawLine(
-                path.nodes[path.length - 1],
-                nextCheckpointPos,
-                255,
-                0,
-                0,
-                255,
-            );
-
-            // Between nodes
-            for (0..path.length - 1) |i| {
-                const node1 = path.nodes[i];
-                const node2 = path.nodes[i + 1];
-
-                try Natives.Graphics.drawLine(
-                    node1,
-                    node2,
-                    0,
-                    255,
-                    0,
-                    255,
-                );
-            }
-
-            // Next checkpoint marker
-            try Natives.Graphics.drawMarker(
-                28,
-                nextCheckpointPos,
-                .{
-                    .x = 0,
-                    .y = 0,
-                    .z = 0,
-                },
-                .{
-                    .x = 0,
-                    .y = 180,
-                    .z = 0,
-                },
-                .{
-                    .x = 2,
-                    .y = 2,
-                    .z = 2,
-                },
-                255,
-                255 / 2,
-                0,
-                255 / 4,
-                0,
-                1,
-                1,
-                0,
-                null,
-                null,
-                0,
-            );
-
-            // Draw line from player to next checkpoint
-            try Natives.Graphics.drawLine(
-                playerPos,
-                nextCheckpointPos,
-                255,
-                255 / 2,
-                0,
-                255,
-            );
-        }
-
-        // Draw line and sphere to first unvisited node
-        {
-            var visitedCount: usize = 0;
-            var unvisitedCount: usize = 0;
-            for (0..path.length) |j| {
-                if (visitedNodes[j]) |v| {
-                    if (v) visitedCount += 1 else unvisitedCount += 1;
-                }
-            }
-
-            for (0..path.length) |i| {
-                const node = path.nodes[i];
-
-                if (visitedNodes[i]) |visited| {
-                    if (!visited) {
-
-                        // Mark node as visited when player is close enough
-                        const dist = try Natives.Builtin.vdist2(playerPos, node);
-                        if (dist < PATH_NODE_RADIUS) // Tight radius check, just to be sure
-                        {
-                            visitedNodes[i] = true;
-                            log.info(
-                                "Visited node {d} at ({d:>8.3}, {d:>8.3}, {d:>7.3}) - {d}/{d}",
-                                .{ i, node.x, node.y, node.z, visitedCount + 1, visitedCount + unvisitedCount },
-                            );
-                        }
-
-                        // Draw sphere to first unvisited node
-                        try Natives.Graphics.drawMarkerSphere(
-                            node,
-                            comptime std.math.sqrt(PATH_NODE_RADIUS),
-                            0,
-                            255,
-                            255,
-                            1.0 / 3.0,
-                        );
-
-                        // Draw line to first unvisited node
-                        try Natives.Graphics.drawLine(
-                            playerPos,
-                            node,
-                            0,
-                            255,
-                            255,
-                            255,
-                        );
-
-                        // Exit after first unvisited node
-                        break;
-                    }
-                }
-            }
+    const target = if (cursorReader.threads != null) native: {
+        const local = cursorReader.get(Joaat.atStringHash(u32, "player_controller")) orelse return;
+        break :native route.fromCursor(local, length, reverse) orelse return;
+    } else try proximityTarget(playerPos, path.nodes[0..length]);
+    if (lastTarget == null or !std.meta.eql(lastTarget.?, target)) {
+        lastTarget = target;
+        switch (target) {
+            .previous_clue => log.info("Guide target: previous clue {d}", .{current}),
+            .node => |index| log.info("Guide target: intermediate node {d}", .{index}),
+            .next_clue => log.info("Guide target: next clue {d}", .{next}),
         }
     }
+
+    const destination = switch (target) {
+        .previous_clue => g.vBHCheckpoints.data[current],
+        .node => |index| path.nodes[index],
+        .next_clue => g.vBHCheckpoints.data[next],
+    };
+    const orange = target == .next_clue;
+    const red: c_int = if (orange) 255 else 0;
+    const green: c_int = if (orange) 127 else 255;
+    const blue: c_int = if (orange) 0 else 255;
+    const radius: f32 = if (target == .node) PATH_NODE_MARKER_RADIUS else CLUE_MARKER_RADIUS;
+    try Natives.Graphics.drawLine(playerPos, destination, red, green, blue, 255);
+    try Natives.Graphics.drawMarkerSphere(destination, radius, red, green, blue, 1.0 / 3.0);
 }
 
-fn resetVisited() void {
-    // Nullify visited paths nodes
-    for (&visitedPathsNodes) |*path| {
-        for (path) |*node| {
-            node.* = null;
-        }
+fn proximityTarget(playerPos: Types.Vector3, nodes: []const Types.Vector3) Hook.Error!route.Target {
+    const index = routeProgress.nextNode(nodes.len) orelse return .next_clue;
+    if (try Natives.Builtin.vdist2(playerPos, nodes[index]) < PATH_NODE_RADIUS * PATH_NODE_RADIUS) {
+        routeProgress.visited += 1;
     }
+    return .{ .node = index };
+}
 
-    // Fill visited nodes paths with false where node exists
-    for (g.sBHPath.data, 0..) |path, i| {
-        for (0..path.length) |j| {
-            const node = &visitedPathsNodes[i][j];
-            if (node.* == null) {
-                node.* = false;
-            }
-        }
-    }
+fn resetHuntTracking() void {
+    routeProgress = .{};
+    lastTarget = null;
 
     // Reset call made state
     if (g.iSPInitBitset.BEAST_CALL_MADE) {
