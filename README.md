@@ -21,20 +21,9 @@ so video guides aren't very helpful, but this mod is.
 5. Find the last golden peyote on Saturday between 5:30 AM and 8:00 AM when the weather is foggy.
 6. Save the game before eating the last golden peyote, as it will start the beast hunt quest.
 7. Eat the last golden peyote to start the beast hunt quest. You will be transformed into a beast (Yeti/Sasquatch/Bigfoot) and the game will start tracking your path nodes and checkpoints.
-8. Now you'll:
-      - See a couple of colored lines on the screen:
-         - <b style="color:yellow">Yellow</b> - line from current checkpoint to the first path node.
-         - <b style="color:green">Green</b> - line between path nodes.
-         - <b style="color:red">Red</b> - line from last path node to the next checkpoint.
-         - <b style="color:cyan">Cyan</b> - line from player to the next path node (that's what you should follow).
-         - <b style="color:orange">Orange</b> - line from player to the next checkpoint (that's what you should follow after all path nodes are done).
-      - Meet a couple of spheres:
-         - <b style="color:cyan">Cyan</b> - next path node (that's where you need to go).
-         - <b style="color:orange">Orange</b> - next checkpoint (that's where you need to go after path nodes are done).
-9. Follow the <b style="color:cyan">cyan</b> line to the next path node (the <b style="color:cyan">cyan</b> sphere) and when no more path nodes are left, follow the <b style="color:orange">orange</b> line to the next checkpoint (the <b style="color:orange">orange</b> sphere).
-10. If path nodes are followed correctly up to the next checkpoint, the game will automatically progress to the next checkpoint and next set of path nodes and new checkpoint will be automatically drawn on the screen.
-      - If not, try to reload save and start again from step 7 (inclusive).
-      - Also check the [troubleshooting](#troubleshooting) section below.
+8. Follow the single guide line and its marker. Cyan leads to the next intermediate point, or back to the last clue if the game resets the leg. Orange leads to the next clue once the intermediate points are cleared.
+9. At the orange marker, approach the clue and bring it into view. The next leg starts when the game confirms that checkpoint.
+10. Continue following the guide as the game moves through the route.
 11. Repeat steps 9-10 until you reach the final checkpoint and meet *The Beast*, and you will have to fight it.
       - Do not try to use something like *God Mode* as game have checks for that and will:
          - Reset *The Beast* health to full.
@@ -46,8 +35,18 @@ so video guides aren't very helpful, but this mod is.
 
 ## Troubleshooting
 
-Beast script is very *fragile* don't do nothing unusual, just follow the line and that's all.
-Also, this mod has it's own state which tracks the progress between checkpoints, a.k.a. path nodes, as it's very hard to completely hook script state as not everything this mod needs is stored in global variables.
+On GTA V Legacy `1.0.3095.0`, the guide reads the hunt's current target from `player_controller`, including when the game resets a leg. Other supported versions, and installations where the script table cannot be located, use a proximity-based guide that follows the game's stored direction for each leg. If a clue is not acknowledged in proximity mode, use the Beast's reply to locate the point the game expects.
+
+## Optional shorter route
+
+The guide uses the game's normal route selection by default. On GTA V Legacy `1.0.3095.0`, create `BeastHuntHelper.ini` beside `GTA5.exe` to make it choose the fewest remaining checkpoint transitions:
+
+```ini
+[BeastHuntHelper]
+ShortRoute=1
+```
+
+Restart the game to apply the setting. Remove the setting or set it to `0` to restore normal route selection on the next launch. The option uses existing routes and keeps the ordinary clue checks and final fight. It requires native target tracking and only adjusts the next choice while the hunt is active.
 
 ## How to obtain offsets
 
