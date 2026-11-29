@@ -10,11 +10,12 @@ const Joaat = ScriptHookZig.Joaat;
 const Natives = @import("natives.zig");
 const route = @import("route.zig");
 const scriptCursor = @import("script_cursor.zig");
+const shortRoute = @import("short_route.zig");
 
 const root = @import("root");
 
 // Constants
-const CHECKPOINT_COUNT = 11;
+const CHECKPOINT_COUNT = shortRoute.checkpoint_count;
 const MAX_PATH_COUNT = 64;
 const NODES_PER_PATH = 4;
 const PATH_NODE_RADIUS = 17.0;
@@ -346,6 +347,14 @@ fn main() Hook.Error!void {
             log.warn("Could not locate the game script table. Using proximity-based route tracking.", .{});
         }
     }
+    if (shortRoute.enabled()) {
+        if (gameVersion == .VER_1_0_3095_0 and cursorReader.threads != null) {
+            useShortRoute = true;
+        } else {
+            log.warn("ShortRoute requires native target tracking on GTA V Legacy 1.0.3095.0", .{});
+        }
+    }
+    defer restoreRouteChoices();
     resetHuntTracking();
 
     // Print globals for debugging
@@ -362,6 +371,8 @@ fn main() Hook.Error!void {
 var cursorReader = scriptCursor.Reader{};
 var routeProgress = route.Progress{};
 var lastTarget: ?route.Target = null;
+var useShortRoute = false;
+var shortRouteChoice: ?shortRoute.Choice = null;
 
 // Track previous state to log only on changes
 var prevBeastState: struct {
@@ -444,6 +455,7 @@ fn update() Hook.Error!void {
     const length: usize = @intCast(path.length);
     const reverse = g.reversePath.data[current].data[next] != 0;
     if (routeProgress.begin(current, next, reverse)) {
+        restoreRouteChoices();
         lastTarget = null;
         log.info("Route {d} -> {d}: {s} ({d} intermediate nodes)", .{
             current, next, if (reverse) "reverse" else "forward", length,
@@ -454,6 +466,7 @@ fn update() Hook.Error!void {
         const local = cursorReader.get(Joaat.atStringHash(u32, "player_controller")) orelse return;
         break :native route.fromCursor(local, length, reverse) orelse return;
     } else try proximityTarget(playerPos, path.nodes[0..length]);
+    if (useShortRoute and lastTarget == null) prepareRouteChoice(current, next);
     if (lastTarget == null or !std.meta.eql(lastTarget.?, target)) {
         lastTarget = target;
         switch (target) {
@@ -485,7 +498,28 @@ fn proximityTarget(playerPos: Types.Vector3, nodes: []const Types.Vector3) Hook.
     return .{ .node = index };
 }
 
+fn prepareRouteChoice(current: u4, target: u4) void {
+    if (g.iBHPathIndexes.size != CHECKPOINT_COUNT) return;
+    var graph: shortRoute.Graph = undefined;
+    for (g.iBHPathIndexes.data, &graph) |row, *paths| {
+        if (row.size != CHECKPOINT_COUNT) return;
+        paths.* = row.data;
+    }
+    const next = shortRoute.nextHop(&graph, current, target) orelse return;
+    // Leave the active leg intact. The game selects and initializes the next one.
+    shortRouteChoice = shortRoute.Choice.apply(&g.iBHPathIndexes.data[target].data, target, next);
+    log.info("Short hunt: after checkpoint {d}, the game can choose checkpoint {d}", .{ target, next });
+}
+
+fn restoreRouteChoices() void {
+    if (shortRouteChoice) |choice| {
+        choice.restore(&g.iBHPathIndexes.data[choice.target].data);
+        shortRouteChoice = null;
+    }
+}
+
 fn resetHuntTracking() void {
+    restoreRouteChoices();
     routeProgress = .{};
     lastTarget = null;
 
