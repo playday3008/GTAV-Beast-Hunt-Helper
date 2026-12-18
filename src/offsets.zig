@@ -72,6 +72,7 @@ const legacy = [_]Group{
     // - https://github.com/root-cause/v-decompiled-scripts
     // - https://github.com/PlayboyPrime/GTAV-Decompiled-Scripts (legacy branch)
     // - https://github.com/Tessio/v-decompiled-scripts
+    // - Scripts of builds up to 3751 from the official Steam data depot, paired with the GTA5.exe of the executable depot by build number and publish time: decompiled player_controller, cross-checked against the static global data in standard_global_init
     .{
         .builds = &.{
             .{ .build = 2699, .revision = 16 },
@@ -101,6 +102,7 @@ const legacy = [_]Group{
     .{
         .builds = &.{
             .{ .build = 2944, .revision = 0 },
+            .{ .build = 3028, .revision = 0 },
         },
         .offsets = .{
             .iSPInitBitset = 113810 + 10019 + 25,
@@ -139,6 +141,7 @@ const legacy = [_]Group{
             .{ .build = 3258, .revision = 0 },
             .{ .build = 3274, .revision = 0 },
             .{ .build = 3323, .revision = 0 },
+            .{ .build = 3337, .revision = 0 },
             .{ .build = 3351, .revision = 0 },
         },
         .offsets = .{
@@ -153,6 +156,7 @@ const legacy = [_]Group{
         .builds = &.{
             .{ .build = 3407, .revision = 0 },
             .{ .build = 3411, .revision = 0 },
+            .{ .build = 3442, .revision = 0 },
             .{ .build = 3504, .revision = 0 },
             .{ .build = 3521, .revision = 0 },
         },
