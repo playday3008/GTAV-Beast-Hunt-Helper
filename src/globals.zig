@@ -41,14 +41,17 @@ pub const Globals = struct {
         };
     }
 
-    /// Prints every global to stderr for debugging.
-    pub fn dump(self: Globals) void {
-        const dumpSPInitBitset = true;
-        const dumpBHCheckpoints = true;
-        const dumpBHPathIndexes = true;
-        const dumpBHPath = true;
+    /// One of the globals in `Globals`, for choosing what `dump` prints.
+    pub const Field = std.meta.FieldEnum(Globals);
+
+    /// Prints the chosen globals to stderr for debugging.
+    pub fn dump(
+        self: Globals,
+        /// Globals to print, in field order.
+        fields: std.EnumSet(Field),
+    ) void {
         std.debug.print("g = {{\n", .{});
-        if (dumpSPInitBitset) {
+        if (fields.contains(.iSPInitBitset)) {
             std.debug.print("  iSPInitBitset: {{\n", .{});
             std.debug.print("    INSTALL_SCREEN_FINISHED: {any},\n", .{self.iSPInitBitset.INSTALL_SCREEN_FINISHED});
             std.debug.print("    TITLE_SEQUENCE_DISPLAYED: {any},\n", .{self.iSPInitBitset.TITLE_SEQUENCE_DISPLAYED});
@@ -67,7 +70,7 @@ pub const Globals = struct {
             std.debug.print("    BEAST_CALL_MADE: {any},\n", .{self.iSPInitBitset.BEAST_CALL_MADE});
             std.debug.print("  }},\n", .{});
         }
-        if (dumpBHCheckpoints) {
+        if (fields.contains(.vBHCheckpoints)) {
             std.debug.print("  vBHCheckpoints: {{\n", .{});
             std.debug.print("    size: {any},\n", .{self.vBHCheckpoints.size});
             std.debug.print("    data: {{\n", .{});
@@ -82,7 +85,7 @@ pub const Globals = struct {
             std.debug.print("    }},\n", .{});
             std.debug.print("  }},\n", .{});
         }
-        if (dumpBHPathIndexes) {
+        if (fields.contains(.iBHPathIndexes)) {
             std.debug.print("  iBHPathIndexes: {{\n", .{});
             std.debug.print("    size: {any}\n", .{self.iBHPathIndexes.size});
             std.debug.print("    data: {{", .{});
@@ -106,7 +109,7 @@ pub const Globals = struct {
             std.debug.print("    }},\n", .{});
             std.debug.print("  }},\n", .{});
         }
-        if (dumpBHPath) {
+        if (fields.contains(.sBHPath)) {
             std.debug.print("  sBHPath: {{ ", .{});
             std.debug.print("size: {any}\n", .{self.sBHPath.size});
             std.debug.print("    data: [\n", .{});

@@ -71,7 +71,7 @@ fn main() Hook.Error!void {
 
     // Print globals for debugging
     log.debug("Dumping globals for debugging...", .{});
-    g.dump();
+    g.dump(.initFull());
 
     const scriptWait = try Hook.scriptWait.resolve();
     log.debug("Entering main update loop", .{});
