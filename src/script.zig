@@ -3,6 +3,7 @@ const std = @import("std");
 const ScriptHookZig = @import("ScriptHookZig");
 const Hook = ScriptHookZig.Hook;
 const Joaat = ScriptHookZig.Joaat;
+const Types = ScriptHookZig.Types;
 const Natives = @import("natives.zig");
 
 const globals = @import("globals.zig");
@@ -143,6 +144,9 @@ var prevBeastState: struct {
     callMade: bool = false,
 } = .{};
 
+/// Whether the game paused the hunt for the vehicle the player is in, so a change is logged once.
+var huntPaused = false;
+
 fn update() Hook.Error!void {
     // Get player ped and position
     const player = try Natives.Player.playerId();
@@ -200,6 +204,20 @@ fn update() Hook.Error!void {
         if (!g.iSPInitBitset.BEAST_CALL_MADE) {
             g.iSPInitBitset.BEAST_CALL_MADE = true;
         }
+    }
+
+    // The game counts and resets nothing while the hunt is paused, so neither does the mod
+    const paused = !try huntRunsFor(playerPed);
+    if (paused != huntPaused) {
+        huntPaused = paused;
+        if (paused) {
+            log.info("Beast Hunt paused in this vehicle", .{});
+        } else {
+            log.info("Beast Hunt resumed", .{});
+        }
+    }
+    if (huntPaused) {
+        try showHelp("The Beast Hunt is paused in this vehicle. Get out or switch to a bicycle to go on.");
     }
 
     // Path drawing and node visiting
@@ -342,7 +360,7 @@ fn update() Hook.Error!void {
 
             // Mark node as visited when player is close enough, VDIST2 returns the squared distance
             const dist = try Natives.Builtin.vdist2(playerPos, node);
-            if (dist < PATH_NODE_RADIUS * PATH_NODE_RADIUS) {
+            if (!huntPaused and dist < PATH_NODE_RADIUS * PATH_NODE_RADIUS) {
                 legProgress.reached += 1;
                 log.info(
                     "Visited node {d} at ({d:>8.3}, {d:>8.3}, {d:>7.3}) - {d}/{d}",
@@ -371,6 +389,35 @@ fn update() Hook.Error!void {
             );
         }
     }
+}
+
+/// Whether the game runs the Beast Hunt with `ped` where it is, as the game's player_controller decides.
+/// The hunt runs on foot, on a bicycle, and in a Voltic, a Dilettante or a Dilettante2.
+/// The game also requires the Sasquatch model, which the IG_ORLEANS check in `update` already covers.
+fn huntRunsFor(
+    /// Ped of the player.
+    ped: Types.Ped,
+) Hook.Error!bool {
+    if (!try Natives.Ped.isPedInAnyVehicle(ped, false)) return true;
+    const vehicle = try Natives.Ped.getVehiclePedIsIn(ped, false);
+    const model = try Natives.Entity.getEntityModel(vehicle);
+    return switch (model) {
+        Joaat.atStringHash(u32, "VOLTIC"),
+        Joaat.atStringHash(u32, "DILETTANTE"),
+        Joaat.atStringHash(u32, "DILETTANTE2"),
+        => true,
+        else => try Natives.Vehicle.isThisModelABicycle(model),
+    };
+}
+
+/// Shows `text` in the help box for this frame.
+fn showHelp(
+    /// Text to show, under 100 bytes, the most one text component holds.
+    text: [*:0]const u8,
+) Hook.Error!void {
+    try Natives.Hud.beginTextCommandDisplayHelp("STRING");
+    try Natives.Hud.addTextComponentSubstringPlayerName(text);
+    try Natives.Hud.endTextCommandDisplayHelp(0, false, false, -1);
 }
 
 /// Path state that `update` found invalid, up to the first invalid value; values it did not get to are null.
