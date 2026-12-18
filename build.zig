@@ -38,6 +38,10 @@ pub fn build(b: *std.Build) void {
         },
     );
 
+    // Exposes the package version from build.zig.zon to the source as `@import("build_options").version`.
+    const build_options = b.addOptions();
+    build_options.addOption([]const u8, "version", @import("build.zig.zon").version);
+
     // This creates a module, which represents a collection of source files alongside
     // some compilation options, such as optimization mode and linked system libraries.
     // Zig modules are the preferred way of making Zig code available to consumers.
@@ -70,6 +74,10 @@ pub fn build(b: *std.Build) void {
             .{
                 .name = "ScriptHookZig",
                 .module = script_hook_v.module("ScriptHookZig"),
+            },
+            .{
+                .name = "build_options",
+                .module = build_options.createModule(),
             },
         },
     });

@@ -49,6 +49,8 @@ so video guides aren't very helpful, but this mod is.
 Beast script is very *fragile* don't do nothing unusual, just follow the line and that's all.
 Also, this mod has it's own state which tracks the progress between checkpoints, a.k.a. path nodes, as it's very hard to completely hook script state as not everything this mod needs is stored in global variables.
 
+The mod logs what it detects and any errors to `BeastHuntHelper.log` next to the ASI, a new file every game start; attach it when you open an issue.
+
 ## How to obtain offsets
 
 The offsets in `src/offsets.zig` are keyed on the game's edition and the game executable's file version (build and revision, e.g. `3889.0`), not on ScriptHookV's game version enum, which can lag behind or misname new builds. The edition is Enhanced if the process has a module named `GTA5_Enhanced.exe` (in any letter case), else Legacy, and picks one of two tables, in which builds that share the same globals form one group.

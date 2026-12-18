@@ -10,44 +10,44 @@ pub const DWORD = w.DWORD;
 pub const LPVOID = w.LPVOID;
 pub const LPCVOID = w.LPCVOID;
 pub const HANDLE = w.HANDLE;
-pub const HINSTANCE = w.HINSTANCE;
 pub const HMODULE = w.HMODULE;
+pub const HINSTANCE = w.HINSTANCE;
 pub const HWND = w.HWND;
 
+pub const WCHAR = w.WCHAR;
+pub const LPSTR = w.LPSTR;
+pub const LPWSTR = w.LPWSTR;
 pub const LPCSTR = w.LPCSTR;
 pub const LPCWSTR = w.LPCWSTR;
 
-pub const COORD = w.COORD;
 pub const SRWLOCK = w.SRWLOCK;
 
 pub const INVALID_HANDLE_VALUE = w.INVALID_HANDLE_VALUE;
-pub const Win32Error = w.Win32Error;
+pub const PATH_MAX_WIDE = w.PATH_MAX_WIDE;
 
-pub const GetCurrentProcessId = w.GetCurrentProcessId;
+pub const CloseHandle = w.CloseHandle;
 pub const GetCurrentThreadId = w.GetCurrentThreadId;
-pub const GetLastError = w.GetLastError;
 
 pub const kernel32 = struct {
-    pub extern "kernel32" fn AttachConsole(
-        dwProcessId: DWORD,
-    ) callconv(.winapi) BOOL;
-
-    pub extern "kernel32" fn AllocConsole() callconv(.winapi) BOOL;
-
-    pub extern "kernel32" fn GetStdHandle(
-        nStdHandle: DWORD,
-    ) callconv(.winapi) ?HANDLE;
-
-    pub extern "kernel32" fn SetConsoleScreenBufferSize(
-        hConsoleOutput: HANDLE,
-        dwSize: COORD,
-    ) callconv(.winapi) BOOL;
-
-    pub extern "kernel32" fn FreeConsole() callconv(.winapi) BOOL;
-
     pub extern "kernel32" fn GetModuleHandleW(
         lpModuleName: ?LPCWSTR,
     ) callconv(.winapi) ?HMODULE;
+
+    pub extern "kernel32" fn GetModuleFileNameW(
+        hModule: ?HMODULE,
+        lpFilename: LPWSTR,
+        nSize: DWORD,
+    ) callconv(.winapi) DWORD;
+
+    pub extern "kernel32" fn CreateFileW(
+        lpFileName: LPCWSTR,
+        dwDesiredAccess: w.ACCESS_MASK,
+        dwShareMode: w.FILE.SHARE,
+        lpSecurityAttributes: ?*w.SECURITY_ATTRIBUTES,
+        dwCreationDisposition: DWORD,
+        dwFlagsAndAttributes: w.FILE.ATTRIBUTE,
+        hTemplateFile: ?HANDLE,
+    ) callconv(.winapi) HANDLE;
 
     pub extern "kernel32" fn AcquireSRWLockExclusive(
         SRWLock: *SRWLOCK,
@@ -61,16 +61,6 @@ pub const kernel32 = struct {
         SRWLock: *SRWLOCK,
     ) callconv(.winapi) void;
 
-    pub extern "kernel32" fn GetConsoleMode(
-        hConsoleHandle: HANDLE,
-        lpMode: *DWORD,
-    ) callconv(.winapi) BOOL;
-
-    pub extern "kernel32" fn SetConsoleMode(
-        hConsoleHandle: HANDLE,
-        dwMode: DWORD,
-    ) callconv(.winapi) BOOL;
-
     pub extern "kernel32" fn WriteFile(
         hFile: HANDLE,
         lpBuffer: LPCVOID,
@@ -79,11 +69,11 @@ pub const kernel32 = struct {
         lpOverlapped: ?LPVOID,
     ) callconv(.winapi) BOOL;
 
-    /// `GetStdHandle` argument for the standard output device, `(DWORD)-11`.
-    pub const STD_OUTPUT_HANDLE: DWORD = @bitCast(@as(i32, -11));
+    /// `CreateFileW` access right `GENERIC_WRITE`.
+    pub const GENERIC_WRITE: w.ACCESS_MASK = .{ .GENERIC = .{ .WRITE = true } };
 
-    /// `SetConsoleMode` flag that makes a console output buffer interpret virtual terminal sequences such as colours.
-    pub const ENABLE_VIRTUAL_TERMINAL_PROCESSING: DWORD = 0x0004;
+    /// `CreateFileW` disposition: create the file, or truncate it if it exists.
+    pub const CREATE_ALWAYS: DWORD = 2;
 };
 
 pub const user32 = struct {
