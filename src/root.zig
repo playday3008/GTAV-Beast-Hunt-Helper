@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const ScriptHookZig = @import("ScriptHookZig");
 const Hook = ScriptHookZig.Hook;
@@ -10,6 +11,10 @@ const win32 = @import("win32.zig");
 pub const std_options: std.Options = .{
     .log_level = std.log.Level.debug,
 };
+
+/// Outside Debug, replaces std's default debug `Io`, whose vtable links every I/O operation std implements for Windows into the ASI, with one that only writes stderr.
+/// Debug keeps std's default, the same expression `std.Options.debug_io` falls back to, because only it can read the PDB that symbolizes panic stack traces.
+pub const std_options_debug_io: std.Io = if (builtin.mode == .Debug) std.Options.debug_threaded_io.?.io() else console.io;
 
 /// Resolved on process attach before the script is registered, so detach can always unregister it; null if the script was never registered.
 var scriptUnregister: ?Hook.scriptUnregister.Fn = null;

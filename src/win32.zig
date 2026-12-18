@@ -8,6 +8,7 @@ pub const UINT = w.UINT;
 pub const DWORD = w.DWORD;
 
 pub const LPVOID = w.LPVOID;
+pub const LPCVOID = w.LPCVOID;
 pub const HANDLE = w.HANDLE;
 pub const HINSTANCE = w.HINSTANCE;
 pub const HMODULE = w.HMODULE;
@@ -17,11 +18,13 @@ pub const LPCSTR = w.LPCSTR;
 pub const LPCWSTR = w.LPCWSTR;
 
 pub const COORD = w.COORD;
+pub const SRWLOCK = w.SRWLOCK;
 
 pub const INVALID_HANDLE_VALUE = w.INVALID_HANDLE_VALUE;
 pub const Win32Error = w.Win32Error;
 
 pub const GetCurrentProcessId = w.GetCurrentProcessId;
+pub const GetCurrentThreadId = w.GetCurrentThreadId;
 pub const GetLastError = w.GetLastError;
 
 pub const kernel32 = struct {
@@ -46,8 +49,41 @@ pub const kernel32 = struct {
         lpModuleName: ?LPCWSTR,
     ) callconv(.winapi) ?HMODULE;
 
+    pub extern "kernel32" fn AcquireSRWLockExclusive(
+        SRWLock: *SRWLOCK,
+    ) callconv(.winapi) void;
+
+    pub extern "kernel32" fn TryAcquireSRWLockExclusive(
+        SRWLock: *SRWLOCK,
+    ) callconv(.winapi) w.BOOLEAN;
+
+    pub extern "kernel32" fn ReleaseSRWLockExclusive(
+        SRWLock: *SRWLOCK,
+    ) callconv(.winapi) void;
+
+    pub extern "kernel32" fn GetConsoleMode(
+        hConsoleHandle: HANDLE,
+        lpMode: *DWORD,
+    ) callconv(.winapi) BOOL;
+
+    pub extern "kernel32" fn SetConsoleMode(
+        hConsoleHandle: HANDLE,
+        dwMode: DWORD,
+    ) callconv(.winapi) BOOL;
+
+    pub extern "kernel32" fn WriteFile(
+        hFile: HANDLE,
+        lpBuffer: LPCVOID,
+        nNumberOfBytesToWrite: DWORD,
+        lpNumberOfBytesWritten: ?*DWORD,
+        lpOverlapped: ?LPVOID,
+    ) callconv(.winapi) BOOL;
+
     /// `GetStdHandle` argument for the standard output device, `(DWORD)-11`.
     pub const STD_OUTPUT_HANDLE: DWORD = @bitCast(@as(i32, -11));
+
+    /// `SetConsoleMode` flag that makes a console output buffer interpret virtual terminal sequences such as colours.
+    pub const ENABLE_VIRTUAL_TERMINAL_PROCESSING: DWORD = 0x0004;
 };
 
 pub const user32 = struct {
