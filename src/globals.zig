@@ -15,17 +15,27 @@ pub const NODES_PER_PATH = 4;
 
 /// Global indexes of the Beast Hunt globals for one game version.
 pub const Offsets = struct {
+    /// Global index of the single-player bitset, see `Globals.iSPInitBitset`.
     iSPInitBitset: c_int,
+    /// Global index of the checkpoint positions, see `Globals.vBHCheckpoints`.
     vBHCheckpoints: c_int,
+    /// Global index of the path index matrix, see `Globals.iBHPathIndexes`.
     iBHPathIndexes: c_int,
+    /// Global index of the path slots, see `Globals.sBHPath`.
     sBHPath: c_int,
 };
 
 /// Pointers to the Beast Hunt globals in the running game.
 pub const Globals = struct {
+    /// Single-player bitset saved with the game.
+    /// It holds the Beast Hunt flags, the last peyote day and the current and next checkpoint.
     iSPInitBitset: *SPInitBitset,
+    /// Positions of the `CHECKPOINT_COUNT` Beast Hunt checkpoints.
     vBHCheckpoints: *Checkpoints,
+    /// Index into `sBHPath` of the path between each pair of checkpoints, -1 where there is none.
     iBHPathIndexes: *CheckpointMatrix,
+    /// Path slots, each with its number of nodes and up to `NODES_PER_PATH` nodes.
+    /// The game stores each path once, from the lower checkpoint to the higher one.
     sBHPath: *Paths,
 
     /// Resolves the global at each of `offsets`.
