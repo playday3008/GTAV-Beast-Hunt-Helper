@@ -18,9 +18,7 @@ const MAX_PATH_COUNT = globals.MAX_PATH_COUNT;
 const NODES_PER_PATH = globals.NODES_PER_PATH;
 
 // Constants
-/// Distance at which the game counts a path node as reached.
-const PATH_NODE_RADIUS = 17.0;
-/// Radius of the sphere marking the next path node, kept small so it does not hide the spot.
+/// Radius of the sphere marking the start checkpoint or the next path node, kept small so it does not hide the spot.
 const PATH_NODE_SPHERE_RADIUS = 4.0;
 
 pub fn scriptMain() callconv(.c) void {
@@ -268,13 +266,13 @@ fn update() Hook.Error!void {
             // Set when the leg walks its path from the higher checkpoint to the lower one
             .reversed = @as(i32, @truncate(g.bBHPathReversed.data[currentCP].data[nextCP])) != 0,
         };
-        legProgress.enter(leg);
+        legProgress.enter(leg, length);
+
+        const currentCheckpointPos = g.vBHCheckpoints.data[currentCP];
+        const nextCheckpointPos = g.vBHCheckpoints.data[nextCP];
 
         // Draw path from current to next checkpoint through all nodes
         {
-            const currentCheckpointPos = g.vBHCheckpoints.data[currentCP];
-            const nextCheckpointPos = g.vBHCheckpoints.data[nextCP];
-
             // Current checkpoint to first node
             try Natives.Graphics.drawLine(
                 currentCheckpointPos,
@@ -353,24 +351,36 @@ fn update() Hook.Error!void {
             );
         }
 
-        // Draw line and sphere to first unvisited node
-        if (legProgress.reached < length) {
-            const nodeIndex = leg.nodeIndex(length, legProgress.reached);
-            const node = path.nodes[nodeIndex];
+        // The game counts the leg's start checkpoint first, then each path node in walking order, then the end checkpoint
+        const target = legProgress.target();
+        const targetPos = switch (target) {
+            .start => currentCheckpointPos,
+            .node => |step| path.nodes[leg.nodeIndex(length, step)],
+            .end => nextCheckpointPos,
+        };
+        // VDIST2 returns the squared distance
+        const dist2 = try Natives.Builtin.vdist2(playerPos, targetPos);
 
-            // Mark node as visited when player is close enough, VDIST2 returns the squared distance
-            const dist = try Natives.Builtin.vdist2(playerPos, node);
-            if (!huntPaused and dist < PATH_NODE_RADIUS * PATH_NODE_RADIUS) {
-                legProgress.reached += 1;
-                log.info(
-                    "Visited node {d} at ({d:>8.3}, {d:>8.3}, {d:>7.3}) - {d}/{d}",
-                    .{ nodeIndex, node.x, node.y, node.z, legProgress.reached, length },
-                );
+        if (!huntPaused) {
+            if (target.reachedAt(dist2)) {
+                legProgress.advance();
+                switch (target) {
+                    .start => log.info("Reached start checkpoint {d}", .{leg.from}),
+                    .node => |step| log.info(
+                        "Visited node {d} at ({d:>8.3}, {d:>8.3}, {d:>7.3}) - {d}/{d}",
+                        .{ leg.nodeIndex(length, step), targetPos.x, targetPos.y, targetPos.z, step + 1, length },
+                    ),
+                    .end => unreachable,
+                }
+            } else if (target.isCheckpoint() and dist2 < Leg.CHECKPOINT_RADIUS * Leg.CHECKPOINT_RADIUS) {
+                try showHelp("Stand at the hint and look at it to reach this checkpoint.");
             }
+        }
 
-            // Draw sphere to first unvisited node
+        // Draw line and sphere to the start checkpoint or the next path node; the orange line already leads to the end checkpoint
+        if (target != .end) {
             try Natives.Graphics.drawMarkerSphere(
-                node,
+                targetPos,
                 PATH_NODE_SPHERE_RADIUS,
                 0,
                 255,
@@ -378,10 +388,9 @@ fn update() Hook.Error!void {
                 1.0 / 3.0,
             );
 
-            // Draw line to first unvisited node
             try Natives.Graphics.drawLine(
                 playerPos,
-                node,
+                targetPos,
                 0,
                 255,
                 255,
