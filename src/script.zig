@@ -29,6 +29,32 @@ pub fn scriptMain() callconv(.c) void {
     };
 }
 
+/// Set by `onKeyboard` when F11 goes down, cleared by `update` every frame.
+var legResetRequested: std.atomic.Value(bool) = .init(false);
+
+/// Keyboard handler for ScriptHookV that requests a leg reset when F11 goes down, ignoring auto-repeat and release.
+/// ScriptHookV may call it outside the script thread, so it only sets a flag for `update`.
+pub fn onKeyboard(
+    /// Virtual-key code of the key.
+    key: win32.DWORD,
+    /// Repeat count, unused.
+    _: win32.WORD,
+    /// Scan code, unused.
+    _: win32.BYTE,
+    /// Whether the key is an extended key, unused.
+    _: win32.BOOL,
+    /// Whether Alt is held, unused.
+    _: win32.BOOL,
+    /// Whether the key was already down, as it is for auto-repeat.
+    wasDownBefore: win32.BOOL,
+    /// Whether the key is going up.
+    isUpNow: win32.BOOL,
+) callconv(.c) void {
+    if (key == win32.user32.VK_F11 and !wasDownBefore.toBool() and !isUpNow.toBool()) {
+        legResetRequested.store(true, .release);
+    }
+}
+
 var g_offset: globals.Offsets = undefined;
 var g: globals.Globals = undefined;
 
@@ -146,6 +172,9 @@ var prevBeastState: struct {
 var huntPaused = false;
 
 fn update() Hook.Error!void {
+    // Taken every frame, so a press while there is no leg to reset does not reset a later one
+    const resetRequested = legResetRequested.swap(false, .acquire);
+
     // Get player ped and position
     const player = try Natives.Player.playerId();
     const playerPed = try Natives.Player.playerPedId();
@@ -267,6 +296,11 @@ fn update() Hook.Error!void {
             .reversed = @as(i32, @truncate(g.bBHPathReversed.data[currentCP].data[nextCP])) != 0,
         };
         legProgress.enter(leg, length);
+        // Intentionally also while the hunt is paused: the reset is the player's own action, not a game rule
+        if (resetRequested) {
+            legProgress.restart();
+            log.info("Leg reset by F11", .{});
+        }
 
         const currentCheckpointPos = g.vBHCheckpoints.data[currentCP];
         const nextCheckpointPos = g.vBHCheckpoints.data[nextCP];

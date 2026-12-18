@@ -4,6 +4,8 @@ const std = @import("std");
 const w = std.os.windows;
 
 pub const BOOL = w.BOOL;
+pub const BYTE = w.BYTE;
+pub const WORD = w.WORD;
 pub const UINT = w.UINT;
 pub const DWORD = w.DWORD;
 
@@ -180,4 +182,7 @@ pub const user32 = struct {
             return @bitCast(value);
         }
     };
+
+    /// Virtual-key code of the F11 key.
+    pub const VK_F11: DWORD = 0x7A;
 };
