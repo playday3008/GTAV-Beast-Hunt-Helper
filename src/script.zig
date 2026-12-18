@@ -372,6 +372,8 @@ fn update() Hook.Error!void {
                     ),
                     .end => unreachable,
                 }
+            } else if (legProgress.track(dist2)) |limit| {
+                log.info("Leg reset: {d:.1} m from target, limit {d:.1} m", .{ @sqrt(dist2), @sqrt(limit) });
             } else if (target.isCheckpoint() and dist2 < Leg.CHECKPOINT_RADIUS * Leg.CHECKPOINT_RADIUS) {
                 try showHelp("Stand at the hint and look at it to reach this checkpoint.");
             }
