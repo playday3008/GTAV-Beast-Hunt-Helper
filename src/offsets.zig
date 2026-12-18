@@ -55,7 +55,7 @@ test lookup {
     // Unknown revision of a known build.
     try std.testing.expectEqual(null, lookup(.legacy, .{ .major = 1, .minor = 0, .build = 3889, .revision = 1 }));
     // Unknown build.
-    try std.testing.expectEqual(null, lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 1158, .revision = 16 }));
+    try std.testing.expectEqual(null, lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 1200, .revision = 0 }));
 }
 
 /// Game version `1.0.<build>.<revision>`.
@@ -68,6 +68,8 @@ const legacy = [_]Group{
     // Sources:
     // - https://github.com/calamity-inc/GTA-V-Decompiled-Scripts
     // - https://github.com/root-cause/v-decompiled-scripts
+    // - https://github.com/PlayboyPrime/GTAV-Decompiled-Scripts (legacy branch)
+    // - https://github.com/Tessio/v-decompiled-scripts
     .{
         .builds = &.{
             .{ .build = 2699, .revision = 16 },
@@ -83,7 +85,7 @@ const legacy = [_]Group{
         .builds = &.{
             .{ .build = 2802, .revision = 0 },
             .{ .build = 2824, .revision = 0 },
-            .{ .build = 2845, .revision = 0 },
+            .{ .build = 2845, .revision = 0 }, // No public decompile; same as 2824, unverified.
         },
         .offsets = .{
             .iSPInitBitset = 113648 + 10018 + 25,
@@ -142,6 +144,7 @@ const legacy = [_]Group{
         .builds = &.{
             .{ .build = 3407, .revision = 0 },
             .{ .build = 3504, .revision = 0 },
+            .{ .build = 3521, .revision = 0 },
         },
         .offsets = .{
             .iSPInitBitset = 114135 + 10020 + 25,
@@ -165,6 +168,7 @@ const legacy = [_]Group{
     .{
         .builds = &.{
             .{ .build = 3717, .revision = 0 },
+            .{ .build = 3725, .revision = 0 },
             .{ .build = 3751, .revision = 0 },
             .{ .build = 3788, .revision = 0 },
         },
@@ -189,9 +193,15 @@ const legacy = [_]Group{
 };
 
 const enhanced = [_]Group{
-    // Source: Me
+    // Sources:
+    // - Me
+    // - https://github.com/kurumimeow/gtav-enhanced-decompiled-scripts
+    // - https://github.com/acidlabsdev/gtav-enhanced-scripts
+    // - https://github.com/Tessio/v-decompiled-scripts
+    // - https://github.com/PlayboyPrime/GTAV-Decompiled-Scripts (enhanced branch)
     .{
         .builds = &.{
+            .{ .build = 813, .revision = 11 },
             .{ .build = 814, .revision = 9 },
         },
         .offsets = .{
@@ -217,12 +227,29 @@ const enhanced = [_]Group{
     .{
         .builds = &.{
             .{ .build = 1013, .revision = 17 },
+            .{ .build = 1013, .revision = 20 },
+            .{ .build = 1013, .revision = 29 },
+            .{ .build = 1013, .revision = 33 },
+            .{ .build = 1013, .revision = 34 },
         },
         .offsets = .{
             .iSPInitBitset = 114931 + 10023 + 25,
             .vBHCheckpoints = 111680,
             .iBHPathIndexes = 111680 + 463,
             .sBHPath = 111680 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 1158, .revision = 13 },
+            // No public decompile; checked in game: with the same save, its globals dump matched Legacy 3889's.
+            .{ .build = 1158, .revision = 16 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114990 + 10025 + 25,
+            .vBHCheckpoints = 111737,
+            .iBHPathIndexes = 111737 + 463,
+            .sBHPath = 111737 + 463 + 266,
         },
     },
 };
