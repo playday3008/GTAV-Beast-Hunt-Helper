@@ -49,6 +49,8 @@ test lookup {
     // Builds of one group share its offsets.
     const legacy3258 = lookup(.legacy, .{ .major = 1, .minor = 0, .build = 3258, .revision = 0 }) orelse return error.TestUnexpectedResult;
     try std.testing.expectEqual(legacy3258, lookup(.legacy, .{ .major = 1, .minor = 0, .build = 3323, .revision = 0 }));
+    const enhanced811 = lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 811, .revision = 8 }) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqual(enhanced811, lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 814, .revision = 9 }));
 
     // A build is only found under its own edition.
     try std.testing.expectEqual(null, lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 3095, .revision = 0 }));
@@ -203,6 +205,7 @@ const enhanced = [_]Group{
     // - https://github.com/PlayboyPrime/GTAV-Decompiled-Scripts (enhanced branch)
     .{
         .builds = &.{
+            .{ .build = 811, .revision = 8 },
             .{ .build = 813, .revision = 11 },
             .{ .build = 814, .revision = 9 },
         },
