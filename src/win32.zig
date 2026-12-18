@@ -10,9 +10,11 @@ pub const DWORD = w.DWORD;
 pub const LPVOID = w.LPVOID;
 pub const HANDLE = w.HANDLE;
 pub const HINSTANCE = w.HINSTANCE;
+pub const HMODULE = w.HMODULE;
 pub const HWND = w.HWND;
 
 pub const LPCSTR = w.LPCSTR;
+pub const LPCWSTR = w.LPCWSTR;
 
 pub const COORD = w.COORD;
 
@@ -39,6 +41,10 @@ pub const kernel32 = struct {
     ) callconv(.winapi) BOOL;
 
     pub extern "kernel32" fn FreeConsole() callconv(.winapi) BOOL;
+
+    pub extern "kernel32" fn GetModuleHandleW(
+        lpModuleName: ?LPCWSTR,
+    ) callconv(.winapi) ?HMODULE;
 
     /// `GetStdHandle` argument for the standard output device, `(DWORD)-11`.
     pub const STD_OUTPUT_HANDLE: DWORD = @bitCast(@as(i32, -11));

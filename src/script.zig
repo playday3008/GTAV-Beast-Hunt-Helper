@@ -31,27 +31,28 @@ var g: globals.Globals = undefined;
 fn main() Hook.Error!void {
     log.debug("Script starting...", .{});
 
-    const gameVersion = Hook.getGameVersion.gtav() catch |err| {
-        log.err("Failed to get game version due to: {t}", .{err});
-        return;
+    // ScriptHookV's version enum is informational only: it may lag behind or misname the build, so the edition and file version key the offsets.
+    const scriptHookVersion = if (Hook.getGameVersion.gtav()) |gameVersion| std.enums.tagName(Hook.GameVersionGTAV, gameVersion) else |err| blk: {
+        log.warn("Failed to get ScriptHookV game version due to: {t}", .{err});
+        break :blk null;
     };
 
-    log.info("Detected game version: {t}", .{gameVersion});
+    const versionInfo = Hook.getGameVersionInfo.orResource() catch |err| switch (err) {
+        Hook.Error.GameVersionInfoUnavailable => {
+            showFatal("Could not read the game version, the script will exit. Contact the script author for support.", .{});
+            return;
+        },
+        else => |e| return e,
+    };
 
-    g_offset = offsets.lookup(gameVersion) orelse {
+    const edition = currentEdition();
+    log.info("Detected GTA V {s} {f} (ScriptHookV: {?s})", .{ edition.name(), versionInfo, scriptHookVersion });
+
+    g_offset = offsets.lookup(edition, versionInfo) orelse {
         // TODO: Scan globals for known values to auto-detect offsets
-        const allocator = std.heap.page_allocator;
-        const text = std.fmt.allocPrintSentinel(
-            allocator,
-            "Unsupported game version '{any}', the script will exit. Contact the script author for support.",
-            .{gameVersion},
-            0,
-        ) catch unreachable;
-        defer allocator.free(text);
-        log.err("{s}", .{text});
-        _ = win32.user32.MessageBoxA(null, text, "Error", .{
-            .icon_type = .stop,
-        });
+        switch (edition) {
+            inline else => |e| showFatal("Unsupported GTA V " ++ comptime e.name() ++ " version '{f}', the script will exit. Contact the script author for support.", .{versionInfo}),
+        }
         return;
     };
 
@@ -79,6 +80,38 @@ fn main() Hook.Error!void {
         try update();
         scriptWait(0);
     }
+}
+
+/// Logs the message as an error and shows it in a message box.
+fn showFatal(
+    /// Message format string, checked at comptime to fit the message buffer.
+    comptime fmt: []const u8,
+    /// Format arguments; may only hold `Hook.GameVersionInfo` values, so the message length has a comptime bound.
+    args: anytype,
+) void {
+    var buf: [256]u8 = undefined;
+    comptime {
+        const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
+        for (fields) |field| {
+            if (field.type != Hook.GameVersionInfo) @compileError("showFatal only formats Hook.GameVersionInfo arguments");
+        }
+        // Each version prints as at most "65535.65535.65535.65535", plus one byte for the sentinel.
+        if (fmt.len + fields.len * "65535.65535.65535.65535".len + 1 > buf.len) {
+            @compileError("showFatal buffer too small for: " ++ fmt);
+        }
+    }
+    const text = std.fmt.bufPrintSentinel(&buf, fmt, args, 0) catch unreachable;
+    log.err("{s}", .{text});
+    _ = win32.user32.MessageBoxA(null, text, "Error", .{
+        .icon_type = .stop,
+    });
+}
+
+/// Edition of the running game: Enhanced if the process has a module named `GTA5_Enhanced.exe`, which the loader matches ignoring case, else Legacy.
+fn currentEdition() offsets.Edition {
+    // The explicit `.exe` matters: for a name without an extension the loader looks for a `.dll`.
+    const module = win32.kernel32.GetModuleHandleW(std.unicode.utf8ToUtf16LeStringLiteral("GTA5_Enhanced.exe"));
+    return if (module != null) .enhanced else .legacy;
 }
 
 // As path state is stored here, reloading the script will reset path between checkpoints but not the checkpoints themselves.

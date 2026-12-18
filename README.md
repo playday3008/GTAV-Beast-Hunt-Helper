@@ -51,6 +51,8 @@ Also, this mod has it's own state which tracks the progress between checkpoints,
 
 ## How to obtain offsets
 
+The offsets in `src/offsets.zig` are keyed on the game's edition and the game executable's file version (build and revision, e.g. `3889.0`), not on ScriptHookV's game version enum, which can lag behind or misname new builds. The edition is Enhanced if the process has a module named `GTA5_Enhanced.exe` (in any letter case), else Legacy, and picks one of two tables, in which builds that share the same globals form one group.
+
 1. Open `<game folder>/update/update2.rpf` in [OpenIV](https://openiv.com/)
 2. Extract `x64/levels/gta5/script/script_rel.rpf` from `update2.rpf`
 3. Open `script_rel.rpf` in [OpenIV](https://openiv.com/)
