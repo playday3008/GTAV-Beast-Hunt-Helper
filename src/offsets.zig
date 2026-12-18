@@ -85,7 +85,7 @@ const legacy = [_]Group{
         .builds = &.{
             .{ .build = 2802, .revision = 0 },
             .{ .build = 2824, .revision = 0 },
-            .{ .build = 2845, .revision = 0 }, // No public decompile; same as 2824, unverified.
+            .{ .build = 2845, .revision = 0 },
         },
         .offsets = .{
             .iSPInitBitset = 113648 + 10018 + 25,
