@@ -7,149 +7,249 @@ const Hook = ScriptHookZig.Hook;
 
 const globals = @import("globals.zig");
 
-/// Offsets of the globals in `version`, or null if the version is not in the table.
-pub fn lookup(version: Hook.GameVersionGTAV) ?globals.Offsets {
-    for (table) |entry| {
-        if (entry.version == version) return entry.offsets;
+/// Edition of GTA V: Legacy and Enhanced number their builds independently and each has its own offsets table.
+pub const Edition = enum {
+    legacy,
+    enhanced,
+
+    /// Name of the edition as players know it, "Legacy" or "Enhanced".
+    pub fn name(edition: Edition) []const u8 {
+        return switch (edition) {
+            .legacy => "Legacy",
+            .enhanced => "Enhanced",
+        };
+    }
+};
+
+/// Offsets of the globals in the given game, or null if its build and revision are not in the edition's table.
+pub fn lookup(
+    /// Edition of the running game.
+    edition: Edition,
+    /// File version of the game executable; only build and revision are compared.
+    version: Hook.GameVersionInfo,
+) ?globals.Offsets {
+    const groups: []const Group = switch (edition) {
+        .legacy => &legacy,
+        .enhanced => &enhanced,
+    };
+    for (groups) |group| {
+        for (group.builds) |build| {
+            if (build.build == version.build and build.revision == version.revision) return group.offsets;
+        }
     }
     return null;
 }
 
 test lookup {
-    try std.testing.expectEqual(111121, lookup(.VER_1_0_3095_0).?.vBHCheckpoints);
-    try std.testing.expectEqual(111680, lookup(.VER_EN_1_0_1013_17).?.vBHCheckpoints);
-    try std.testing.expectEqual(null, lookup(.VER_UNKNOWN));
-    try std.testing.expectEqual(null, lookup(@enumFromInt(9999)));
+    const legacy3095 = lookup(.legacy, .{ .major = 1, .minor = 0, .build = 3095, .revision = 0 }) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqual(111121, legacy3095.vBHCheckpoints);
+    const enhanced1013 = lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 1013, .revision = 17 }) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqual(111680, enhanced1013.vBHCheckpoints);
+
+    // Builds of one group share its offsets.
+    const legacy3258 = lookup(.legacy, .{ .major = 1, .minor = 0, .build = 3258, .revision = 0 }) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqual(legacy3258, lookup(.legacy, .{ .major = 1, .minor = 0, .build = 3323, .revision = 0 }));
+
+    // A build is only found under its own edition.
+    try std.testing.expectEqual(null, lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 3095, .revision = 0 }));
+    // Unknown revision of a known build.
+    try std.testing.expectEqual(null, lookup(.legacy, .{ .major = 1, .minor = 0, .build = 3889, .revision = 1 }));
+    // Unknown build.
+    try std.testing.expectEqual(null, lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 1158, .revision = 16 }));
 }
 
-const table = [_]struct {
-    version: Hook.GameVersionGTAV,
-    offsets: globals.Offsets,
-}{
-    // Legacy
+/// Game version `1.0.<build>.<revision>`.
+const Build = struct { build: u16, revision: u16 };
+
+/// Builds that share one set of offsets.
+const Group = struct { builds: []const Build, offsets: globals.Offsets };
+
+const legacy = [_]Group{
     // Sources:
     // - https://github.com/calamity-inc/GTA-V-Decompiled-Scripts
     // - https://github.com/root-cause/v-decompiled-scripts
-    .{ .version = .VER_1_0_2699_16, .offsets = .{
-        .iSPInitBitset = 113386 + 10016 + 25,
-        .vBHCheckpoints = 110138,
-        .iBHPathIndexes = 110138 + 463,
-        .sBHPath = 110138 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_2802_0, .offsets = .{
-        .iSPInitBitset = 113648 + 10018 + 25,
-        .vBHCheckpoints = 110400,
-        .iBHPathIndexes = 110400 + 463,
-        .sBHPath = 110400 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_2824_0, .offsets = .{
-        .iSPInitBitset = 113648 + 10018 + 25,
-        .vBHCheckpoints = 110400,
-        .iBHPathIndexes = 110400 + 463,
-        .sBHPath = 110400 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_2845_0, .offsets = .{
-        .iSPInitBitset = 113648 + 10018 + 25,
-        .vBHCheckpoints = 110400,
-        .iBHPathIndexes = 110400 + 463,
-        .sBHPath = 110400 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_2944_0, .offsets = .{
-        .iSPInitBitset = 113810 + 10019 + 25,
-        .vBHCheckpoints = 110561,
-        .iBHPathIndexes = 110561 + 463,
-        .sBHPath = 110561 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3095_0, .offsets = .{
-        .iSPInitBitset = 114370 + 10019 + 25,
-        .vBHCheckpoints = 111121,
-        .iBHPathIndexes = 111121 + 463,
-        .sBHPath = 111121 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3179_0, .offsets = .{
-        .iSPInitBitset = 114372 + 10019 + 25,
-        .vBHCheckpoints = 111121,
-        .iBHPathIndexes = 111121 + 463,
-        .sBHPath = 111121 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3258_0, .offsets = .{
-        .iSPInitBitset = 113969 + 10019 + 25,
-        .vBHCheckpoints = 110718,
-        .iBHPathIndexes = 110718 + 463,
-        .sBHPath = 110718 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3274_0, .offsets = .{
-        .iSPInitBitset = 113969 + 10019 + 25,
-        .vBHCheckpoints = 110718,
-        .iBHPathIndexes = 110718 + 463,
-        .sBHPath = 110718 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3323_0, .offsets = .{
-        .iSPInitBitset = 113969 + 10019 + 25,
-        .vBHCheckpoints = 110718,
-        .iBHPathIndexes = 110718 + 463,
-        .sBHPath = 110718 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3407_0, .offsets = .{
-        .iSPInitBitset = 114135 + 10020 + 25,
-        .vBHCheckpoints = 110884,
-        .iBHPathIndexes = 110884 + 463,
-        .sBHPath = 110884 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3504_0, .offsets = .{
-        .iSPInitBitset = 114135 + 10020 + 25,
-        .vBHCheckpoints = 110884,
-        .iBHPathIndexes = 110884 + 463,
-        .sBHPath = 110884 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3570_0, .offsets = .{
-        .iSPInitBitset = 114344 + 10020 + 25,
-        .vBHCheckpoints = 111093,
-        .iBHPathIndexes = 111093 + 463,
-        .sBHPath = 111093 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3586_0, .offsets = .{
-        .iSPInitBitset = 114904 + 10023 + 25,
-        .vBHCheckpoints = 111653,
-        .iBHPathIndexes = 111653 + 463,
-        .sBHPath = 111653 + 463 + 266,
-    } },
-    .{ .version = .VER_1_0_3717_0, .offsets = .{
-        .iSPInitBitset = 114904 + 10023 + 25,
-        .vBHCheckpoints = 111653,
-        .iBHPathIndexes = 111653 + 463,
-        .sBHPath = 111653 + 463 + 266,
-    } },
-    // Enhanced
-    // Source: Me
-    .{ .version = .VER_EN_1_0_814_9, .offsets = .{
-        .iSPInitBitset = 114162 + 10020 + 25,
-        .vBHCheckpoints = 110911,
-        .iBHPathIndexes = 110911 + 463,
-        .sBHPath = 110911 + 463 + 266,
-    } },
-    .{ .version = .VER_EN_1_0_889_15, .offsets = .{
-        .iSPInitBitset = 114370 + 10020 + 25,
-        .vBHCheckpoints = 111119,
-        .iBHPathIndexes = 111119 + 463,
-        .sBHPath = 111119 + 463 + 266,
-    } },
-    .{ .version = .VER_EN_1_0_889_19, .offsets = .{
-        .iSPInitBitset = 114370 + 10020 + 25,
-        .vBHCheckpoints = 111119,
-        .iBHPathIndexes = 111119 + 463,
-        .sBHPath = 111119 + 463 + 266,
-    } },
-    .{ .version = .VER_EN_1_0_889_22, .offsets = .{
-        .iSPInitBitset = 114370 + 10020 + 25,
-        .vBHCheckpoints = 111119,
-        .iBHPathIndexes = 111119 + 463,
-        .sBHPath = 111119 + 463 + 266,
-    } },
-    .{ .version = .VER_EN_1_0_1013_17, .offsets = .{
-        .iSPInitBitset = 114931 + 10023 + 25,
-        .vBHCheckpoints = 111680,
-        .iBHPathIndexes = 111680 + 463,
-        .sBHPath = 111680 + 463 + 266,
-    } },
+    .{
+        .builds = &.{
+            .{ .build = 2699, .revision = 16 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 113386 + 10016 + 25,
+            .vBHCheckpoints = 110138,
+            .iBHPathIndexes = 110138 + 463,
+            .sBHPath = 110138 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 2802, .revision = 0 },
+            .{ .build = 2824, .revision = 0 },
+            .{ .build = 2845, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 113648 + 10018 + 25,
+            .vBHCheckpoints = 110400,
+            .iBHPathIndexes = 110400 + 463,
+            .sBHPath = 110400 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 2944, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 113810 + 10019 + 25,
+            .vBHCheckpoints = 110561,
+            .iBHPathIndexes = 110561 + 463,
+            .sBHPath = 110561 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 3095, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114370 + 10019 + 25,
+            .vBHCheckpoints = 111121,
+            .iBHPathIndexes = 111121 + 463,
+            .sBHPath = 111121 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 3179, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114372 + 10019 + 25,
+            .vBHCheckpoints = 111121,
+            .iBHPathIndexes = 111121 + 463,
+            .sBHPath = 111121 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 3258, .revision = 0 },
+            .{ .build = 3274, .revision = 0 },
+            .{ .build = 3323, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 113969 + 10019 + 25,
+            .vBHCheckpoints = 110718,
+            .iBHPathIndexes = 110718 + 463,
+            .sBHPath = 110718 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 3407, .revision = 0 },
+            .{ .build = 3504, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114135 + 10020 + 25,
+            .vBHCheckpoints = 110884,
+            .iBHPathIndexes = 110884 + 463,
+            .sBHPath = 110884 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 3570, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114344 + 10020 + 25,
+            .vBHCheckpoints = 111093,
+            .iBHPathIndexes = 111093 + 463,
+            .sBHPath = 111093 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 3586, .revision = 0 },
+            .{ .build = 3717, .revision = 0 },
+            .{ .build = 3751, .revision = 0 },
+            .{ .build = 3788, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114904 + 10023 + 25,
+            .vBHCheckpoints = 111653,
+            .iBHPathIndexes = 111653 + 463,
+            .sBHPath = 111653 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 3889, .revision = 0 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114963 + 10025 + 25,
+            .vBHCheckpoints = 111710,
+            .iBHPathIndexes = 111710 + 463,
+            .sBHPath = 111710 + 463 + 266,
+        },
+    },
 };
+
+const enhanced = [_]Group{
+    // Source: Me
+    .{
+        .builds = &.{
+            .{ .build = 814, .revision = 9 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114162 + 10020 + 25,
+            .vBHCheckpoints = 110911,
+            .iBHPathIndexes = 110911 + 463,
+            .sBHPath = 110911 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 889, .revision = 15 },
+            .{ .build = 889, .revision = 19 },
+            .{ .build = 889, .revision = 22 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114370 + 10020 + 25,
+            .vBHCheckpoints = 111119,
+            .iBHPathIndexes = 111119 + 463,
+            .sBHPath = 111119 + 463 + 266,
+        },
+    },
+    .{
+        .builds = &.{
+            .{ .build = 1013, .revision = 17 },
+        },
+        .offsets = .{
+            .iSPInitBitset = 114931 + 10023 + 25,
+            .vBHCheckpoints = 111680,
+            .iBHPathIndexes = 111680 + 463,
+            .sBHPath = 111680 + 463 + 266,
+        },
+    },
+};
+
+comptime {
+    @setEvalBranchQuota(10_000);
+    for ([_]struct { Edition, []const Group }{ .{ .legacy, &legacy }, .{ .enhanced, &enhanced } }) |table| {
+        const edition, const groups = table;
+        // `lookup` returns the first match, so a build listed twice would silently shadow its later entry.
+        var builds: []const Build = &.{};
+        for (groups) |group| builds = builds ++ group.builds;
+        for (builds, 1..) |build, i| {
+            for (builds[i..]) |other| {
+                if (build.build == other.build and build.revision == other.revision) {
+                    @compileError(std.fmt.comptimePrint("{t} offsets list build {d}.{d} twice", .{ edition, build.build, build.revision }));
+                }
+            }
+        }
+        for (groups) |group| {
+            // This held in every decompiled player_controller from 2699 to Enhanced 1158.13; a build that breaks it changed the global layout.
+            const first = group.builds[0];
+            if (group.offsets.iBHPathIndexes != group.offsets.vBHCheckpoints + 463) {
+                @compileError(std.fmt.comptimePrint("iBHPathIndexes of {t} build {d}.{d} is not vBHCheckpoints + 463", .{ edition, first.build, first.revision }));
+            }
+            if (group.offsets.sBHPath != group.offsets.iBHPathIndexes + 266) {
+                @compileError(std.fmt.comptimePrint("sBHPath of {t} build {d}.{d} is not iBHPathIndexes + 266", .{ edition, first.build, first.revision }));
+            }
+        }
+    }
+}
