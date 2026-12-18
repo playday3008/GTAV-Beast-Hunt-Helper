@@ -1,5 +1,5 @@
 // Generated on 18/12/2026, 12:54:26
-// http://localhost:3000
+// https://github.com/DottieDot/GTAV-NativeDB/pull/119
 
 // Expected invoker signature:
 // `pub inline fn invoke(comptime R: type, hash: u64, args: anytype) !R { ... }`
