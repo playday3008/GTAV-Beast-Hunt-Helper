@@ -15,7 +15,10 @@ const MAX_PATH_COUNT = globals.MAX_PATH_COUNT;
 const NODES_PER_PATH = globals.NODES_PER_PATH;
 
 // Constants
+/// Distance at which the game counts a path node as reached.
 const PATH_NODE_RADIUS = 17.0;
+/// Radius of the sphere marking the next path node, kept small so it does not hide the spot.
+const PATH_NODE_SPHERE_RADIUS = 4.0;
 
 pub fn scriptMain() callconv(.c) void {
     log.debug("Script entry point called", .{});
@@ -325,10 +328,9 @@ fn update() Hook.Error!void {
                 if (visitedNodes[i]) |visited| {
                     if (!visited) {
 
-                        // Mark node as visited when player is close enough
+                        // Mark node as visited when player is close enough, VDIST2 returns the squared distance
                         const dist = try Natives.Builtin.vdist2(playerPos, node);
-                        if (dist < PATH_NODE_RADIUS) // Tight radius check, just to be sure
-                        {
+                        if (dist < PATH_NODE_RADIUS * PATH_NODE_RADIUS) {
                             visitedNodes[i] = true;
                             log.info(
                                 "Visited node {d} at ({d:>8.3}, {d:>8.3}, {d:>7.3}) - {d}/{d}",
@@ -339,7 +341,7 @@ fn update() Hook.Error!void {
                         // Draw sphere to first unvisited node
                         try Natives.Graphics.drawMarkerSphere(
                             node,
-                            comptime std.math.sqrt(PATH_NODE_RADIUS),
+                            PATH_NODE_SPHERE_RADIUS,
                             0,
                             255,
                             255,
