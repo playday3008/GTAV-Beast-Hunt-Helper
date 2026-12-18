@@ -213,9 +213,16 @@ const enhanced = [_]Group{
     // - https://github.com/acidlabsdev/gtav-enhanced-scripts
     // - https://github.com/Tessio/v-decompiled-scripts
     // - https://github.com/PlayboyPrime/GTAV-Decompiled-Scripts (enhanced branch)
+    // - Scripts of builds up to 1013.29 from the official Steam depot, whose manifests ship GTA5_Enhanced.exe together with the scripts: decompiled player_controller, cross-checked against the static global data in standard_global_init
     .{
         .builds = &.{
+            .{ .build = 811, .revision = 5 },
             .{ .build = 811, .revision = 8 },
+            .{ .build = 811, .revision = 11 },
+            .{ .build = 811, .revision = 14 },
+            .{ .build = 811, .revision = 16 },
+            .{ .build = 812, .revision = 6 },
+            .{ .build = 812, .revision = 8 },
             .{ .build = 813, .revision = 11 },
             .{ .build = 814, .revision = 9 },
         },
