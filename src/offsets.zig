@@ -132,6 +132,7 @@ const legacy = [_]Group{
             .{ .build = 3258, .revision = 0 },
             .{ .build = 3274, .revision = 0 },
             .{ .build = 3323, .revision = 0 },
+            .{ .build = 3351, .revision = 0 },
         },
         .offsets = .{
             .iSPInitBitset = 113969 + 10019 + 25,
@@ -143,6 +144,7 @@ const legacy = [_]Group{
     .{
         .builds = &.{
             .{ .build = 3407, .revision = 0 },
+            .{ .build = 3411, .revision = 0 },
             .{ .build = 3504, .revision = 0 },
             .{ .build = 3521, .revision = 0 },
         },
