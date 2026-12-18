@@ -1,3 +1,5 @@
+<!-- markdownlint-disable MD033 -->
+
 # GTA V Beast Hunt Helper
 
 Mod for Grand Theft Auto V that will help you in completing *The Beast Hunt*
@@ -26,12 +28,15 @@ so video guides aren't very helpful, but this mod is.
          - <b style="color:yellow">Yellow</b> - line from current checkpoint to the first path node.
          - <b style="color:green">Green</b> - line between path nodes.
          - <b style="color:red">Red</b> - line from last path node to the next checkpoint.
-         - <b style="color:cyan">Cyan</b> - line from player to the next path node (that's what you should follow).
+         - <b style="color:cyan">Cyan</b> - line from player to the start checkpoint of the leg, then to the next path node (that's what you should follow).
          - <b style="color:orange">Orange</b> - line from player to the next checkpoint (that's what you should follow after all path nodes are done).
       - Meet a couple of spheres:
-         - <b style="color:cyan">Cyan</b> - next path node (that's where you need to go).
+         - <b style="color:cyan">Cyan</b> - start checkpoint of the leg, then the next path node (that's where you need to go).
          - <b style="color:orange">Orange</b> - next checkpoint (that's where you need to go after path nodes are done).
-9. Follow the <b style="color:cyan">cyan</b> line to the next path node (the <b style="color:cyan">cyan</b> sphere) and when no more path nodes are left, follow the <b style="color:orange">orange</b> line to the next checkpoint (the <b style="color:orange">orange</b> sphere).
+9. Follow the <b style="color:cyan">cyan</b> line to the start checkpoint of the leg first (the <b style="color:cyan">cyan</b> sphere), then to each path node, and when no more path nodes are left, follow the <b style="color:orange">orange</b> line to the next checkpoint (the <b style="color:orange">orange</b> sphere).
+      - The game counts nothing on a leg until you have been at its start checkpoint. At a checkpoint, stand at the hint and look at it: the game only counts the checkpoint once the hint is on screen. A help text reminds you when you are near one.
+      - The hunt runs only on foot, on a bicycle, or in a Voltic or a Dilettante. In any other vehicle the game pauses it, and so does the mod: the lines stay, but nothing counts until you get out. A help text says so. You can still drive or ride between targets: get out at each one (the start checkpoint, every path node and the next checkpoint), close enough that the rule below does not send you back.
+      - Do not stray far from where you are heading. The game allows 70 m more than your distance to the current target when it became current, at least 105 m, and shrinks that as you get closer. Past it, the game sends you back to the start checkpoint of the leg, and the mod follows.
 10. If path nodes are followed correctly up to the next checkpoint, the game will automatically progress to the next checkpoint and next set of path nodes and new checkpoint will be automatically drawn on the screen.
       - If not, try to reload save and start again from step 7 (inclusive).
       - Also check the [troubleshooting](#troubleshooting) section below.
@@ -46,8 +51,13 @@ so video guides aren't very helpful, but this mod is.
 
 ## Troubleshooting
 
-Beast script is very *fragile* don't do nothing unusual, just follow the line and that's all.
-Also, this mod has it's own state which tracks the progress between checkpoints, a.k.a. path nodes, as it's very hard to completely hook script state as not everything this mod needs is stored in global variables.
+The mod follows the game's own rules for the hunt, so unusual routes work as long as you keep to them: reach every target on foot or in a vehicle the hunt runs in, look at the hint at each checkpoint, and do not stray too far from the current target, which includes getting out of a vehicle too far from it.
+The mod still keeps its own progress along a leg, because the game keeps that progress in script variables the mod does not read; if the two ever disagree, the steps below bring them back in line.
+
+If the game does not move on although you followed the lines:
+
+- Go back to the start checkpoint of the leg, stand at the hint and look at it. The mod counts the start checkpoint within 5 m of it, but it cannot see whether the hint is on screen, so it may count it before the game does.
+- Press <kbd>F11</kbd> to put the mod back at the start checkpoint of the current leg, then walk the leg again. It also works while the hunt is paused in a vehicle.
 
 The mod logs what it detects and any errors to `BeastHuntHelper.log` next to the ASI, a new file every game start; attach it when you open an issue.
 
