@@ -121,28 +121,10 @@ fn currentEdition() offsets.Edition {
 }
 
 // As path state is stored here, reloading the script will reset path between checkpoints but not the checkpoints themselves.
-var visitedPathsNodes: [MAX_PATH_COUNT][NODES_PER_PATH]?bool = undefined;
+var legProgress: Leg.Progress = .{};
 
 fn resetVisited() void {
-    // Nullify visited paths nodes
-    for (&visitedPathsNodes) |*path| {
-        for (path) |*node| {
-            node.* = null;
-        }
-    }
-
-    // Fill visited nodes paths with false where node exists
-    for (g.sBHPath.data, 0..) |path, i| {
-        // Script ints only use the low 32 bits of a global slot, and the length comes from game memory
-        const pathLength: i32 = @bitCast(@as(u32, @truncate(path.length)));
-        const length: usize = @intCast(std.math.clamp(pathLength, 0, NODES_PER_PATH));
-        for (0..length) |j| {
-            const node = &visitedPathsNodes[i][j];
-            if (node.* == null) {
-                node.* = false;
-            }
-        }
-    }
+    legProgress.reset();
 
     // Reset call made state
     if (g.iSPInitBitset.BEAST_CALL_MADE) {
@@ -249,7 +231,6 @@ fn update() Hook.Error!void {
         }
         const index: usize = @intCast(pathIndex);
         const path = g.sBHPath.data[index];
-        const visitedNodes = &visitedPathsNodes[index];
 
         const pathLength: i32 = @bitCast(@as(u32, @truncate(path.length)));
         if (pathLength < 1 or pathLength > NODES_PER_PATH) {
@@ -269,6 +250,7 @@ fn update() Hook.Error!void {
             // Set when the leg walks its path from the higher checkpoint to the lower one
             .reversed = @as(i32, @truncate(g.bBHPathReversed.data[currentCP].data[nextCP])) != 0,
         };
+        legProgress.enter(leg);
 
         // Draw path from current to next checkpoint through all nodes
         {
@@ -354,57 +336,39 @@ fn update() Hook.Error!void {
         }
 
         // Draw line and sphere to first unvisited node
-        {
-            var visitedCount: usize = 0;
-            var unvisitedCount: usize = 0;
-            for (0..length) |j| {
-                if (visitedNodes[j]) |v| {
-                    if (v) visitedCount += 1 else unvisitedCount += 1;
-                }
+        if (legProgress.reached < length) {
+            const nodeIndex = leg.nodeIndex(length, legProgress.reached);
+            const node = path.nodes[nodeIndex];
+
+            // Mark node as visited when player is close enough, VDIST2 returns the squared distance
+            const dist = try Natives.Builtin.vdist2(playerPos, node);
+            if (dist < PATH_NODE_RADIUS * PATH_NODE_RADIUS) {
+                legProgress.reached += 1;
+                log.info(
+                    "Visited node {d} at ({d:>8.3}, {d:>8.3}, {d:>7.3}) - {d}/{d}",
+                    .{ nodeIndex, node.x, node.y, node.z, legProgress.reached, length },
+                );
             }
 
-            for (0..length) |step| {
-                const i = leg.nodeIndex(length, step);
-                const node = path.nodes[i];
+            // Draw sphere to first unvisited node
+            try Natives.Graphics.drawMarkerSphere(
+                node,
+                PATH_NODE_SPHERE_RADIUS,
+                0,
+                255,
+                255,
+                1.0 / 3.0,
+            );
 
-                if (visitedNodes[i]) |visited| {
-                    if (!visited) {
-
-                        // Mark node as visited when player is close enough, VDIST2 returns the squared distance
-                        const dist = try Natives.Builtin.vdist2(playerPos, node);
-                        if (dist < PATH_NODE_RADIUS * PATH_NODE_RADIUS) {
-                            visitedNodes[i] = true;
-                            log.info(
-                                "Visited node {d} at ({d:>8.3}, {d:>8.3}, {d:>7.3}) - {d}/{d}",
-                                .{ i, node.x, node.y, node.z, visitedCount + 1, visitedCount + unvisitedCount },
-                            );
-                        }
-
-                        // Draw sphere to first unvisited node
-                        try Natives.Graphics.drawMarkerSphere(
-                            node,
-                            PATH_NODE_SPHERE_RADIUS,
-                            0,
-                            255,
-                            255,
-                            1.0 / 3.0,
-                        );
-
-                        // Draw line to first unvisited node
-                        try Natives.Graphics.drawLine(
-                            playerPos,
-                            node,
-                            0,
-                            255,
-                            255,
-                            255,
-                        );
-
-                        // Exit after first unvisited node
-                        break;
-                    }
-                }
-            }
+            // Draw line to first unvisited node
+            try Natives.Graphics.drawLine(
+                playerPos,
+                node,
+                0,
+                255,
+                255,
+                255,
+            );
         }
     }
 }
