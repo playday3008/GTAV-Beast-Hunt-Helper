@@ -53,21 +53,11 @@ pub const Globals = struct {
         std.debug.print("g = {{\n", .{});
         if (fields.contains(.iSPInitBitset)) {
             std.debug.print("  iSPInitBitset: {{\n", .{});
-            std.debug.print("    INSTALL_SCREEN_FINISHED: {any},\n", .{self.iSPInitBitset.INSTALL_SCREEN_FINISHED});
-            std.debug.print("    TITLE_SEQUENCE_DISPLAYED: {any},\n", .{self.iSPInitBitset.TITLE_SEQUENCE_DISPLAYED});
-            std.debug.print("    TURN_ON_LOST_BIKER_GROUP: {any},\n", .{self.iSPInitBitset.TURN_ON_LOST_BIKER_GROUP});
-            std.debug.print("    RESTORE_SLEEP_MODE: {any},\n", .{self.iSPInitBitset.RESTORE_SLEEP_MODE});
-            std.debug.print("    LOADED_DIRECTLY_INTO_MISSION: {any},\n", .{self.iSPInitBitset.LOADED_DIRECTLY_INTO_MISSION});
-            std.debug.print("    UNLOCK_SHINE_A_LIGHT: {any},\n", .{self.iSPInitBitset.UNLOCK_SHINE_A_LIGHT});
-            std.debug.print("    SHRINK_SESSION_ATTENDED: {any},\n", .{self.iSPInitBitset.SHRINK_SESSION_ATTENDED});
-            std.debug.print("    BEAST_PEYOTES_COLLECTED: {any},\n", .{self.iSPInitBitset.BEAST_PEYOTES_COLLECTED});
-            std.debug.print("    BEAST_HUNT_COMPLETED: {any},\n", .{self.iSPInitBitset.BEAST_HUNT_COMPLETED});
-            std.debug.print("    BEAST_FIGHT_FAILED: {any},\n", .{self.iSPInitBitset.BEAST_FIGHT_FAILED});
-            std.debug.print("    BEAST_KILLED_AND_UNLOCKED: {any},\n", .{self.iSPInitBitset.BEAST_KILLED_AND_UNLOCKED});
-            std.debug.print("    BEAST_LAST_PEYOTE_DAY: {any},\n", .{self.iSPInitBitset.BEAST_LAST_PEYOTE_DAY});
-            std.debug.print("    BEAST_CURRENT_CHECKPOINT: {any},\n", .{self.iSPInitBitset.BEAST_CURRENT_CHECKPOINT});
-            std.debug.print("    BEAST_NEXT_CHECKPOINT: {any},\n", .{self.iSPInitBitset.BEAST_NEXT_CHECKPOINT});
-            std.debug.print("    BEAST_CALL_MADE: {any},\n", .{self.iSPInitBitset.BEAST_CALL_MADE});
+            inline for (@typeInfo(SPInitBitset).@"struct".fields) |field| {
+                // `_` is padding, not a flag.
+                if (comptime std.mem.eql(u8, field.name, "_")) continue;
+                std.debug.print("    " ++ field.name ++ ": {any},\n", .{@field(self.iSPInitBitset, field.name)});
+            }
             std.debug.print("  }},\n", .{});
         }
         if (fields.contains(.vBHCheckpoints)) {
