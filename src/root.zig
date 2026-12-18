@@ -1,10 +1,10 @@
 const std = @import("std");
-const builtin = @import("builtin");
 
+const build_options = @import("build_options");
 const ScriptHookZig = @import("ScriptHookZig");
 const Hook = ScriptHookZig.Hook;
 
-const console = @import("console.zig");
+const log_file = @import("log_file.zig");
 const script = @import("script.zig");
 const win32 = @import("win32.zig");
 
@@ -12,9 +12,10 @@ pub const std_options: std.Options = .{
     .log_level = std.log.Level.debug,
 };
 
-/// Outside Debug, replaces std's default debug `Io`, whose vtable links every I/O operation std implements for Windows into the ASI, with one that only writes stderr.
-/// Debug keeps std's default, the same expression `std.Options.debug_io` falls back to, because only it can read the PDB that symbolizes panic stack traces.
-pub const std_options_debug_io: std.Io = if (builtin.mode == .Debug) std.Options.debug_threaded_io.?.io() else console.io;
+/// Replaces std's default debug `Io`, whose vtable links every I/O operation std implements for Windows into the ASI, with one that only writes the log, in every build.
+/// Panic stack traces in the log show addresses only, in every build: symbolizing them needs the file access of std's default, so each frame in this module comes with std's note that its debug info could not be read.
+/// Every build writes `BeastHuntHelper.pdb` next to the DLL; use it with a debugger or a symbolizer for symbols.
+pub const std_options_debug_io: std.Io = log_file.io;
 
 /// Resolved on process attach before the script is registered, so detach can always unregister it; null if the script was never registered.
 var scriptUnregister: ?Hook.scriptUnregister.Fn = null;
@@ -34,6 +35,9 @@ pub fn DllMain(
 
     switch (reason) {
         .PROCESS_ATTACH => {
+            // Opened first, so the log also has the failures below.
+            log_file.open(hinstDLL);
+            std.log.info("BeastHuntHelper {s}", .{build_options.version});
             const scriptRegister = Hook.scriptRegister.resolve() catch |err| {
                 std.debug.print("Failed to register script due to error: {t}\n", .{err});
                 return .FALSE;
@@ -43,14 +47,12 @@ pub fn DllMain(
                 std.debug.print("Failed to unregister script due to error: {t}\n", .{err});
                 return .FALSE;
             };
-            // Opened only after both resolves: if attach fails, detach would join a console thread that cannot start under the loader lock.
-            console.open();
             scriptRegister(hinstDLL, script.scriptMain);
             scriptUnregister = unregister;
         },
         .PROCESS_DETACH => {
             if (scriptUnregister) |unregister| unregister(hinstDLL);
-            console.close();
+            log_file.close();
         },
         else => {},
     }
@@ -67,7 +69,7 @@ test "every declaration compiles" {
         testing.refAllDecls(@field(natives, decl.name));
     }
     testing.refAllDecls(@This());
-    testing.refAllDecls(console);
+    testing.refAllDecls(log_file);
     testing.refAllDecls(@import("globals.zig"));
     testing.refAllDecls(@import("offsets.zig"));
     testing.refAllDecls(script);
