@@ -28,7 +28,14 @@ jobs:
     - name: Setup Zig
       uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
       with:
-        version: 0.15.1
+        version: 0.16.0
+
+    - name: Check formatting
+      run: zig fmt --check build.zig build.zig.zon src
+
+    # Windows runner, so the x86_64-windows test binary runs natively
+    - name: Run tests
+      run: zig build test --summary all
 
     - name: Build project
       run: zig build --release=fast

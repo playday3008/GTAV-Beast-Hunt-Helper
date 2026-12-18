@@ -1,5 +1,4 @@
 const std = @import("std");
-const w = std.os.windows;
 
 const log = std.log.scoped(.script);
 
@@ -9,7 +8,7 @@ const Types = ScriptHookZig.Types;
 const Joaat = ScriptHookZig.Joaat;
 const Natives = @import("natives.zig");
 
-const root = @import("root");
+const root = @import("root.zig");
 
 // Constants
 const CHECKPOINT_COUNT = 11;
@@ -159,7 +158,7 @@ pub fn scriptMain() callconv(.c) void {
 fn main() Hook.Error!void {
     log.debug("Script starting...", .{});
 
-    const gameVersion = Hook.getGameVersionGTAV() catch |err| {
+    const gameVersion = Hook.getGameVersion.gtav() catch |err| {
         log.err("Failed to get game version due to: {t}", .{err});
         return;
     };
@@ -317,15 +316,16 @@ fn main() Hook.Error!void {
     log.debug("\tiBHPathIndexes = {d}", .{g_offset.iBHPathIndexes});
     log.debug("\tsBHPath        = {d}", .{g_offset.sBHPath});
 
+    const getGlobalPtr = try Hook.getGlobalPtr.resolve();
     g = .{
         // Get current Single Player bitset
-        .iSPInitBitset = @ptrCast(try Hook.getGlobalPtr(g_offset.iSPInitBitset)),
+        .iSPInitBitset = @ptrCast(getGlobalPtr(g_offset.iSPInitBitset)),
         // Get current Beast Hunt checkpoints
-        .vBHCheckpoints = @ptrCast(try Hook.getGlobalPtr(g_offset.vBHCheckpoints)),
+        .vBHCheckpoints = @ptrCast(getGlobalPtr(g_offset.vBHCheckpoints)),
         // Get current Beast Hunt path indexes
-        .iBHPathIndexes = @ptrCast(try Hook.getGlobalPtr(g_offset.iBHPathIndexes)),
+        .iBHPathIndexes = @ptrCast(getGlobalPtr(g_offset.iBHPathIndexes)),
         // Get current Beast Hunt path nodes
-        .sBHPath = @ptrCast(try Hook.getGlobalPtr(g_offset.sBHPath)),
+        .sBHPath = @ptrCast(getGlobalPtr(g_offset.sBHPath)),
     };
 
     log.debug("Global pointers initialized successfully", .{});
@@ -338,10 +338,11 @@ fn main() Hook.Error!void {
     log.debug("Dumping globals for debugging...", .{});
     dumpGlobals();
 
+    const scriptWait = try Hook.scriptWait.resolve();
     log.debug("Entering main update loop", .{});
     while (true) {
         try update();
-        try Hook.wait(0);
+        scriptWait(0);
     }
 }
 
@@ -365,7 +366,7 @@ fn update() Hook.Error!void {
     const player = try Natives.Player.playerId();
     const playerPed = try Natives.Player.playerPedId();
     const playerModel = try Natives.Entity.getEntityModel(playerPed);
-    const playerPos = try Natives.Entity.getEntityCoords(playerPed, w.TRUE);
+    const playerPos = try Natives.Entity.getEntityCoords(playerPed, true);
 
     // Log state changes
     if (prevBeastState.peyotesCollected != g.iSPInitBitset.BEAST_PEYOTES_COLLECTED) {
@@ -398,15 +399,15 @@ fn update() Hook.Error!void {
         g.iSPInitBitset.BEAST_HUNT_COMPLETED or
         g.iSPInitBitset.BEAST_KILLED_AND_UNLOCKED or
         g.iSPInitBitset.BEAST_LAST_PEYOTE_DAY != 7 or
-        playerModel != Joaat.atStringHash(u32, "IG_ORLEANS"))
+        playerModel != comptime Joaat.atStringHash(u32, "IG_ORLEANS"))
     {
         resetVisited();
         return;
     }
 
     // Check if player ped exists and control is on (e.g. not in a cutscene)
-    if (try Natives.Entity.doesEntityExist(playerPed) == w.FALSE or
-        try Natives.Player.isPlayerControlOn(player) == w.FALSE)
+    if (!try Natives.Entity.doesEntityExist(playerPed) or
+        !try Natives.Player.isPlayerControlOn(player))
     {
         return;
     }
@@ -498,13 +499,13 @@ fn update() Hook.Error!void {
                 255 / 2,
                 0,
                 255 / 4,
-                0,
+                false,
+                true,
                 1,
-                1,
-                0,
+                false,
                 null,
                 null,
-                0,
+                false,
             );
 
             // Draw line from player to next checkpoint
@@ -691,10 +692,4 @@ fn dumpGlobals() void {
         std.debug.print("  }},\n", .{});
     }
     std.debug.print("}};\n", .{});
-}
-
-test "script" {
-    const testing = std.testing;
-
-    testing.refAllDeclsRecursive(@This());
 }

@@ -28,7 +28,7 @@
 
     // Tracks the earliest Zig version that the package considers to be a
     // supported use case.
-    .minimum_zig_version = "0.15.1",
+    .minimum_zig_version = "0.16.0",
 
     // This field is optional.
     // Each dependency must either provide a `url` and `hash`, or a `path`.
@@ -66,8 +66,8 @@
         //    .lazy = false,
         //},
         .ScriptHookZig = .{
-            .url = "git+https://github.com/playday3008/ScriptHookZig.git#becf8ca1af5985345de6211745abe8a7c19cb35c",
-            .hash = "ScriptHookZig-0.0.0-3e3FLqAJAQCqIkOuQtLW4LTvQO9Jl4IxR3XqHo0LRQhC",
+            .url = "git+https://github.com/playday3008/ScriptHookZig?ref=v0.2.0#7c8b8b9c19907d14ef3486e5cd3d3129b09dfc98",
+            .hash = "ScriptHookZig-0.2.0-3e3FLnQfAgCNczJfG_pMQqub7leixhM9NHmYlud8RQz4",
         },
     },
 
