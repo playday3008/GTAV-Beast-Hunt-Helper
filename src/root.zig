@@ -13,8 +13,8 @@ pub const std_options: std.Options = .{
 };
 
 /// Replaces std's default debug `Io`, whose vtable links every I/O operation std implements for Windows into the ASI, with one that only writes the log, in every build.
-/// Panic stack traces show addresses only, even in Debug: symbolizing them needs the file access of std's default, so each frame in this module comes with std's note that its debug info could not be read.
-/// Attach a debugger with the PDB for symbols.
+/// Panic stack traces in the log show addresses only, in every build: symbolizing them needs the file access of std's default, so each frame in this module comes with std's note that its debug info could not be read.
+/// Every build writes `BeastHuntHelper.pdb` next to the DLL; use it with a debugger or a symbolizer for symbols.
 pub const std_options_debug_io: std.Io = log_file.io;
 
 /// Resolved on process attach before the script is registered, so detach can always unregister it; null if the script was never registered.

@@ -177,7 +177,7 @@ fn swapCancelProtection(_: ?*anyopaque, _: Io.CancelProtection) Io.CancelProtect
 }
 
 /// Closes files std opened through its own `Io` and closes through this one.
-/// std's panic trace code in Debug opens module images with its default `Io` but closes them through `std.Options.debug_io`, and `std.Io.failing` would panic again there.
+/// std's panic trace code opens module images with its default `Io` but closes them through `std.Options.debug_io`, and `std.Io.failing` would panic again there.
 fn fileClose(_: ?*anyopaque, files: []const Io.File) void {
     for (files) |file| win32.CloseHandle(file.handle);
 }

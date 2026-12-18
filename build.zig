@@ -62,7 +62,8 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .pic = true,
-        .strip = optimize != .Debug,
+        // Release builds keep debug info too, so lld writes a PDB that matches the DLL and symbolizes crash addresses from users.
+        .strip = false,
         // List of modules available for import in source files part of the
         // root module.
         .imports = &.{
