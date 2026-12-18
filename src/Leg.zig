@@ -40,3 +40,53 @@ test nodeIndex {
     try testing.expectEqual(0, forward.nodeIndex(1, 0));
     try testing.expectEqual(0, backward.nodeIndex(1, 0));
 }
+
+/// How far the player got along the current leg.
+pub const Progress = struct {
+    /// Leg being walked, null before the first one.
+    leg: ?Leg = null,
+    /// Number of nodes reached so far, in walking order.
+    reached: usize = 0,
+
+    /// Makes `next` the current leg, restarting progress if it differs from the leg being walked.
+    pub fn enter(self: *Progress, next: Leg) void {
+        if (self.leg) |current| {
+            if (std.meta.eql(current, next)) return;
+        }
+        self.* = .{ .leg = next };
+    }
+
+    /// Forgets the current leg and its progress.
+    pub fn reset(self: *Progress) void {
+        self.* = .{};
+    }
+};
+
+test "Progress restarts when the leg changes" {
+    const testing = std.testing;
+
+    const forward: Leg = .{ .from = 2, .to = 5, .reversed = false };
+    const backward: Leg = .{ .from = 5, .to = 2, .reversed = true };
+
+    var progress: Progress = .{};
+
+    progress.enter(forward);
+    try testing.expectEqual(0, progress.reached);
+    progress.reached = 2;
+    progress.enter(forward);
+    try testing.expectEqual(2, progress.reached);
+
+    progress.enter(backward);
+    try testing.expectEqual(backward, progress.leg.?);
+    try testing.expectEqual(0, progress.reached);
+    progress.reached = 3;
+
+    progress.enter(forward);
+    try testing.expectEqual(forward, progress.leg.?);
+    try testing.expectEqual(0, progress.reached);
+
+    progress.reached = 1;
+    progress.reset();
+    try testing.expectEqual(null, progress.leg);
+    try testing.expectEqual(0, progress.reached);
+}
