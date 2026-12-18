@@ -80,6 +80,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 113386 + 10016 + 25,
             .vBHCheckpoints = 110138,
             .iBHPathIndexes = 110138 + 463,
+            .bBHPathReversed = 110138 + 463 + 133,
             .sBHPath = 110138 + 463 + 266,
         },
     },
@@ -93,6 +94,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 113648 + 10018 + 25,
             .vBHCheckpoints = 110400,
             .iBHPathIndexes = 110400 + 463,
+            .bBHPathReversed = 110400 + 463 + 133,
             .sBHPath = 110400 + 463 + 266,
         },
     },
@@ -104,6 +106,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 113810 + 10019 + 25,
             .vBHCheckpoints = 110561,
             .iBHPathIndexes = 110561 + 463,
+            .bBHPathReversed = 110561 + 463 + 133,
             .sBHPath = 110561 + 463 + 266,
         },
     },
@@ -115,6 +118,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 114370 + 10019 + 25,
             .vBHCheckpoints = 111121,
             .iBHPathIndexes = 111121 + 463,
+            .bBHPathReversed = 111121 + 463 + 133,
             .sBHPath = 111121 + 463 + 266,
         },
     },
@@ -126,6 +130,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 114372 + 10019 + 25,
             .vBHCheckpoints = 111121,
             .iBHPathIndexes = 111121 + 463,
+            .bBHPathReversed = 111121 + 463 + 133,
             .sBHPath = 111121 + 463 + 266,
         },
     },
@@ -140,6 +145,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 113969 + 10019 + 25,
             .vBHCheckpoints = 110718,
             .iBHPathIndexes = 110718 + 463,
+            .bBHPathReversed = 110718 + 463 + 133,
             .sBHPath = 110718 + 463 + 266,
         },
     },
@@ -154,6 +160,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 114135 + 10020 + 25,
             .vBHCheckpoints = 110884,
             .iBHPathIndexes = 110884 + 463,
+            .bBHPathReversed = 110884 + 463 + 133,
             .sBHPath = 110884 + 463 + 266,
         },
     },
@@ -166,6 +173,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 114344 + 10020 + 25,
             .vBHCheckpoints = 111093,
             .iBHPathIndexes = 111093 + 463,
+            .bBHPathReversed = 111093 + 463 + 133,
             .sBHPath = 111093 + 463 + 266,
         },
     },
@@ -180,6 +188,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 114904 + 10023 + 25,
             .vBHCheckpoints = 111653,
             .iBHPathIndexes = 111653 + 463,
+            .bBHPathReversed = 111653 + 463 + 133,
             .sBHPath = 111653 + 463 + 266,
         },
     },
@@ -191,6 +200,7 @@ const legacy = [_]Group{
             .iSPInitBitset = 114963 + 10025 + 25,
             .vBHCheckpoints = 111710,
             .iBHPathIndexes = 111710 + 463,
+            .bBHPathReversed = 111710 + 463 + 133,
             .sBHPath = 111710 + 463 + 266,
         },
     },
@@ -213,6 +223,7 @@ const enhanced = [_]Group{
             .iSPInitBitset = 114162 + 10020 + 25,
             .vBHCheckpoints = 110911,
             .iBHPathIndexes = 110911 + 463,
+            .bBHPathReversed = 110911 + 463 + 133,
             .sBHPath = 110911 + 463 + 266,
         },
     },
@@ -226,6 +237,7 @@ const enhanced = [_]Group{
             .iSPInitBitset = 114370 + 10020 + 25,
             .vBHCheckpoints = 111119,
             .iBHPathIndexes = 111119 + 463,
+            .bBHPathReversed = 111119 + 463 + 133,
             .sBHPath = 111119 + 463 + 266,
         },
     },
@@ -241,6 +253,7 @@ const enhanced = [_]Group{
             .iSPInitBitset = 114931 + 10023 + 25,
             .vBHCheckpoints = 111680,
             .iBHPathIndexes = 111680 + 463,
+            .bBHPathReversed = 111680 + 463 + 133,
             .sBHPath = 111680 + 463 + 266,
         },
     },
@@ -254,6 +267,7 @@ const enhanced = [_]Group{
             .iSPInitBitset = 114990 + 10025 + 25,
             .vBHCheckpoints = 111737,
             .iBHPathIndexes = 111737 + 463,
+            .bBHPathReversed = 111737 + 463 + 133,
             .sBHPath = 111737 + 463 + 266,
         },
     },
@@ -279,8 +293,11 @@ comptime {
             if (group.offsets.iBHPathIndexes != group.offsets.vBHCheckpoints + 463) {
                 @compileError(std.fmt.comptimePrint("iBHPathIndexes of {t} build {d}.{d} is not vBHCheckpoints + 463", .{ edition, first.build, first.revision }));
             }
-            if (group.offsets.sBHPath != group.offsets.iBHPathIndexes + 266) {
-                @compileError(std.fmt.comptimePrint("sBHPath of {t} build {d}.{d} is not iBHPathIndexes + 266", .{ edition, first.build, first.revision }));
+            if (group.offsets.bBHPathReversed != group.offsets.iBHPathIndexes + globals.CHECKPOINT_MATRIX_SLOTS) {
+                @compileError(std.fmt.comptimePrint("bBHPathReversed of {t} build {d}.{d} is not iBHPathIndexes + {d}", .{ edition, first.build, first.revision, globals.CHECKPOINT_MATRIX_SLOTS }));
+            }
+            if (group.offsets.sBHPath != group.offsets.bBHPathReversed + globals.CHECKPOINT_MATRIX_SLOTS) {
+                @compileError(std.fmt.comptimePrint("sBHPath of {t} build {d}.{d} is not bBHPathReversed + {d}", .{ edition, first.build, first.revision, globals.CHECKPOINT_MATRIX_SLOTS }));
             }
         }
     }

@@ -12,6 +12,14 @@ pub const CHECKPOINT_COUNT = 11;
 pub const MAX_PATH_COUNT = 64;
 /// Number of nodes in each path of `sBHPath`.
 pub const NODES_PER_PATH = 4;
+/// Global slots that `iBHPathIndexes` and `bBHPathReversed` each take, so the distance from either to the global after it.
+pub const CHECKPOINT_MATRIX_SLOTS = @sizeOf(CheckpointMatrix) / @sizeOf(u64);
+
+comptime {
+    if (CHECKPOINT_MATRIX_SLOTS != 133) {
+        @compileError(std.fmt.comptimePrint("CheckpointMatrix takes {d} global slots, expected 133", .{CHECKPOINT_MATRIX_SLOTS}));
+    }
+}
 
 /// Global indexes of the Beast Hunt globals for one game version.
 pub const Offsets = struct {
@@ -21,6 +29,8 @@ pub const Offsets = struct {
     vBHCheckpoints: c_int,
     /// Global index of the path index matrix, see `Globals.iBHPathIndexes`.
     iBHPathIndexes: c_int,
+    /// Global index of the path direction matrix, see `Globals.bBHPathReversed`.
+    bBHPathReversed: c_int,
     /// Global index of the path slots, see `Globals.sBHPath`.
     sBHPath: c_int,
 };
@@ -34,6 +44,9 @@ pub const Globals = struct {
     vBHCheckpoints: *Checkpoints,
     /// Index into `sBHPath` of the path between each pair of checkpoints, -1 where there is none.
     iBHPathIndexes: *CheckpointMatrix,
+    /// Nonzero for each pair of checkpoints that walks its path from the last node to the first.
+    /// The game keeps this matrix right after `iBHPathIndexes`.
+    bBHPathReversed: *CheckpointMatrix,
     /// Path slots, each with its number of nodes and up to `NODES_PER_PATH` nodes.
     /// The game stores each path once, from the lower checkpoint to the higher one.
     sBHPath: *Paths,
@@ -48,6 +61,8 @@ pub const Globals = struct {
             .vBHCheckpoints = @ptrCast(getGlobalPtr(offsets.vBHCheckpoints)),
             // Get current Beast Hunt path indexes
             .iBHPathIndexes = @ptrCast(getGlobalPtr(offsets.iBHPathIndexes)),
+            // Get current Beast Hunt path directions
+            .bBHPathReversed = @ptrCast(getGlobalPtr(offsets.bBHPathReversed)),
             // Get current Beast Hunt path nodes
             .sBHPath = @ptrCast(getGlobalPtr(offsets.sBHPath)),
         };
@@ -105,6 +120,26 @@ pub const Globals = struct {
                             @as(i32, @truncate(pathIndex)),
                         });
                     }
+                }
+                std.debug.print("], ({d})\n", .{checkpoint.size});
+            }
+            std.debug.print("    }},\n", .{});
+            std.debug.print("  }},\n", .{});
+        }
+        if (fields.contains(.bBHPathReversed)) {
+            std.debug.print("  bBHPathReversed: {{\n", .{});
+            std.debug.print("    size: {any}\n", .{self.bBHPathReversed.size});
+            std.debug.print("    data: {{", .{});
+            for (self.bBHPathReversed.data[0].data, 0..) |_, i| {
+                std.debug.print("{d:4} ", .{i});
+            }
+            std.debug.print("\n", .{});
+            for (self.bBHPathReversed.data, 0..) |checkpoint, i| {
+                std.debug.print("      {d:2}: [ ", .{i});
+                for (checkpoint.data) |reversed| {
+                    std.debug.print("{d:3}, ", .{
+                        @as(i32, @truncate(reversed)),
+                    });
                 }
                 std.debug.print("], ({d})\n", .{checkpoint.size});
             }
@@ -200,7 +235,7 @@ const Checkpoints = extern struct {
     }
 };
 
-/// Index into `Paths` for each pair of checkpoints, `iBHPathIndexes`.
+/// One script int for each pair of checkpoints, indexed as `data[from].data[to]`: the index into `Paths` in `iBHPathIndexes`, the direction flag in `bBHPathReversed`.
 const CheckpointMatrix = extern struct {
     size: u64,
     data: [CHECKPOINT_COUNT]extern struct {
