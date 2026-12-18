@@ -70,6 +70,11 @@ The offsets in `src/offsets.zig` are keyed on the game's edition and the game ex
    - iBHPathIndexes: `return Global_(\d+)\[\*uParam1 \/\*12\*\/]\[\*uParam2];`
      - First captured number is the offset
      - Usually it's `vBHCheckpoints` offset + 463
+   - bBHPathReversed: `Global_(\d+)\[iParam1 \/\*12\*\/\]\[iParam2\] = 0;`
+     - First captured number is the offset
+     - Usually it's `iBHPathIndexes` offset + 133 (the global slots the `iBHPathIndexes` matrix takes), and it has its own entry in the tables in `src/offsets.zig`, right after `iBHPathIndexes`
+     - It's the matrix written by the path definition function right after `iBHPathIndexes`, set to 1 for the checkpoint pair that walks a path from its last node to its first
+     - If it's not `iBHPathIndexes` offset + 133, the global layout changed and the mod needs updating
    - sBHPath: `{ Global_(\d+)\[(?:num3|iVar2) \/\*14\*\/]\.f_1\[\(?iParam1 - 1\)? \/\*3\*\/] };`
      - First captured number is the offset
      - Usually it's `iBHPathIndexes` offset + 266
