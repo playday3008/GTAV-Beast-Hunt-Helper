@@ -6,6 +6,8 @@ const ScriptHookZig = @import("ScriptHookZig");
 const Hook = ScriptHookZig.Hook;
 const Types = ScriptHookZig.Types;
 
+/// Number of Beast Hunt checkpoints.
+pub const CHECKPOINT_COUNT = 11;
 /// Number of path slots in `sBHPath`.
 pub const MAX_PATH_COUNT = 64;
 /// Number of nodes in each path of `sBHPath`.
@@ -112,7 +114,10 @@ pub const Globals = struct {
                 std.debug.print("length: {d}, ", .{path.length});
                 std.debug.print("size: {d}\n", .{path.size});
                 std.debug.print("        nodes: [\n", .{});
-                for (0..path.length) |j| {
+                // Script ints only use the low 32 bits of a global slot, and a corrupt length must not index past the nodes
+                const pathLength: i32 = @bitCast(@as(u32, @truncate(path.length)));
+                const length: usize = @intCast(std.math.clamp(pathLength, 0, NODES_PER_PATH));
+                for (0..length) |j| {
                     const node = path.nodes[j];
                     std.debug.print("          {d}: ({d:>8.3}, {d:>8.3}, {d:>7.3}),\n", .{
                         j,
@@ -164,9 +169,6 @@ const SPInitBitset = packed struct(u64) {
         }
     }
 };
-
-/// Number of Beast Hunt checkpoints.
-const CHECKPOINT_COUNT = 11;
 
 /// Beast Hunt checkpoint positions, `vBHCheckpoints`.
 const Checkpoints = extern struct {
