@@ -61,10 +61,11 @@ fn main() Hook.Error!void {
     };
 
     log.debug("Setting up global pointers with offsets:", .{});
-    log.debug("\tiSPInitBitset  = {d}", .{g_offset.iSPInitBitset});
-    log.debug("\tvBHCheckpoints = {d}", .{g_offset.vBHCheckpoints});
-    log.debug("\tiBHPathIndexes = {d}", .{g_offset.iBHPathIndexes});
-    log.debug("\tsBHPath        = {d}", .{g_offset.sBHPath});
+    log.debug("\tiSPInitBitset   = {d}", .{g_offset.iSPInitBitset});
+    log.debug("\tvBHCheckpoints  = {d}", .{g_offset.vBHCheckpoints});
+    log.debug("\tiBHPathIndexes  = {d}", .{g_offset.iBHPathIndexes});
+    log.debug("\tbBHPathReversed = {d}", .{g_offset.bBHPathReversed});
+    log.debug("\tsBHPath         = {d}", .{g_offset.sBHPath});
 
     g = try globals.Globals.bind(g_offset);
 
