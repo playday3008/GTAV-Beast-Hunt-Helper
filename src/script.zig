@@ -6,6 +6,7 @@ const Joaat = ScriptHookZig.Joaat;
 const Natives = @import("natives.zig");
 
 const globals = @import("globals.zig");
+const Leg = @import("Leg.zig");
 const offsets = @import("offsets.zig");
 const win32 = @import("win32.zig");
 
@@ -262,6 +263,13 @@ fn update() Hook.Error!void {
         const length: usize = @intCast(pathLength);
         lastInvalidPath = null;
 
+        const leg: Leg = .{
+            .from = currentCP,
+            .to = nextCP,
+            // Set when the leg walks its path from the higher checkpoint to the lower one
+            .reversed = @as(i32, @truncate(g.bBHPathReversed.data[currentCP].data[nextCP])) != 0,
+        };
+
         // Draw path from current to next checkpoint through all nodes
         {
             const currentCheckpointPos = g.vBHCheckpoints.data[currentCP];
@@ -270,7 +278,7 @@ fn update() Hook.Error!void {
             // Current checkpoint to first node
             try Natives.Graphics.drawLine(
                 currentCheckpointPos,
-                path.nodes[0],
+                path.nodes[leg.nodeIndex(length, 0)],
                 255,
                 255,
                 0,
@@ -279,7 +287,7 @@ fn update() Hook.Error!void {
 
             // Last node to next checkpoint
             try Natives.Graphics.drawLine(
-                path.nodes[length - 1],
+                path.nodes[leg.nodeIndex(length, length - 1)],
                 nextCheckpointPos,
                 255,
                 0,
@@ -288,9 +296,9 @@ fn update() Hook.Error!void {
             );
 
             // Between nodes
-            for (0..length - 1) |i| {
-                const node1 = path.nodes[i];
-                const node2 = path.nodes[i + 1];
+            for (0..length - 1) |step| {
+                const node1 = path.nodes[leg.nodeIndex(length, step)];
+                const node2 = path.nodes[leg.nodeIndex(length, step + 1)];
 
                 try Natives.Graphics.drawLine(
                     node1,
@@ -355,7 +363,8 @@ fn update() Hook.Error!void {
                 }
             }
 
-            for (0..length) |i| {
+            for (0..length) |step| {
+                const i = leg.nodeIndex(length, step);
                 const node = path.nodes[i];
 
                 if (visitedNodes[i]) |visited| {

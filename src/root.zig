@@ -71,6 +71,7 @@ test "every declaration compiles" {
     testing.refAllDecls(@This());
     testing.refAllDecls(log_file);
     testing.refAllDecls(@import("globals.zig"));
+    testing.refAllDecls(@import("Leg.zig"));
     testing.refAllDecls(@import("offsets.zig"));
     testing.refAllDecls(script);
     testing.refAllDecls(win32);
