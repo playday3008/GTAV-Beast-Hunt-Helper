@@ -225,7 +225,11 @@ fn update() Hook.Error!void {
 
         // Both are 4-bit fields, so they can hold values past the last checkpoint
         if (currentCP >= CHECKPOINT_COUNT or nextCP >= CHECKPOINT_COUNT) {
-            log.warn("Invalid checkpoints {d} and {d}", .{ currentCP, nextCP });
+            warnInvalidPath(
+                .{ .currentCP = currentCP, .nextCP = nextCP },
+                "Invalid checkpoints {d} and {d}",
+                .{ currentCP, nextCP },
+            );
             return;
         }
 
@@ -234,7 +238,11 @@ fn update() Hook.Error!void {
 
         // Path index can be -1 if there's no valid path between checkpoints
         if (pathIndex < 0 or pathIndex >= MAX_PATH_COUNT) {
-            log.warn("Invalid path index {d} between checkpoints {d} and {d}", .{ pathIndex, currentCP, nextCP });
+            warnInvalidPath(
+                .{ .currentCP = currentCP, .nextCP = nextCP, .pathIndex = pathIndex },
+                "Invalid path index {d} between checkpoints {d} and {d}",
+                .{ pathIndex, currentCP, nextCP },
+            );
             return;
         }
         const index: usize = @intCast(pathIndex);
@@ -243,10 +251,15 @@ fn update() Hook.Error!void {
 
         const pathLength: i32 = @bitCast(@as(u32, @truncate(path.length)));
         if (pathLength < 1 or pathLength > NODES_PER_PATH) {
-            log.warn("Invalid length {d} of path {d}", .{ pathLength, index });
+            warnInvalidPath(
+                .{ .currentCP = currentCP, .nextCP = nextCP, .pathIndex = pathIndex, .pathLength = pathLength },
+                "Invalid length {d} of path {d}",
+                .{ pathLength, index },
+            );
             return;
         }
         const length: usize = @intCast(pathLength);
+        lastInvalidPath = null;
 
         // Draw path from current to next checkpoint through all nodes
         {
@@ -384,4 +397,31 @@ fn update() Hook.Error!void {
             }
         }
     }
+}
+
+/// Path state that `update` found invalid, up to the first invalid value; values it did not get to are null.
+const InvalidPathState = struct {
+    currentCP: u4,
+    nextCP: u4,
+    pathIndex: ?i32 = null,
+    pathLength: ?i32 = null,
+};
+
+/// Last invalid path state warned about, so it is logged once instead of every frame; null once the path is valid again.
+var lastInvalidPath: ?InvalidPathState = null;
+
+/// Logs a warning about `state` unless it is the state warned about last.
+fn warnInvalidPath(
+    /// State the warning is about.
+    state: InvalidPathState,
+    /// Warning format string.
+    comptime format: []const u8,
+    /// Format arguments.
+    args: anytype,
+) void {
+    if (lastInvalidPath) |last| {
+        if (std.meta.eql(last, state)) return;
+    }
+    lastInvalidPath = state;
+    log.warn(format, args);
 }
