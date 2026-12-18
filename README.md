@@ -8,7 +8,7 @@ so video guides aren't very helpful, but this mod is.
 
 ## Building
 
-1. Install [Zig](https://ziglang.org/download/)
+1. Install [Zig](https://ziglang.org/download/) 0.16.0
 2. Run `zig build` in the root directory of the project
 3. The output will be in `./zig-out/bin/BeastHuntHelper.dll`
 

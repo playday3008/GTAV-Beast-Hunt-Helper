@@ -1,5 +1,5 @@
 const std = @import("std");
-const windows = @import("std").os.windows;
+const windows = std.os.windows;
 
 const ScriptHookZig = @import("ScriptHookZig");
 const Hook = ScriptHookZig.Hook;
@@ -10,28 +10,8 @@ pub const std_options: std.Options = .{
     .log_level = std.log.Level.debug,
 };
 
-var console_thread: ?std.Thread = null;
-
-/// Tries to attach to an existing console, or allocates a new one.
-/// Runs in separate thread to avoid blocking the main thread.
-fn allocConsole() void {
-    // Try to attach to an existing console.
-    while (AttachConsole(windows.GetCurrentProcessId()) == 0) {
-        // If handle is invalid, there is no console to attach to.
-        if (windows.GetLastError() != windows.Win32Error.INVALID_HANDLE) {
-            break;
-        }
-
-        // Attach failed because there is no console, so allocate a new one.
-        _ = AllocConsole();
-    }
-
-    // Increase the console buffer size to allow more scrollback.
-    _ = SetConsoleScreenBufferSize(
-        windows.GetStdHandle(windows.STD_OUTPUT_HANDLE) catch return,
-        windows.COORD{ .X = 80, .Y = 2560 },
-    );
-}
+/// Resolved on process attach before the script is registered, so detach can always unregister it; null if the script was never registered.
+var scriptUnregister: ?Hook.scriptUnregister.Fn = null;
 
 pub fn DllMain(
     hinstDLL: windows.HINSTANCE,
@@ -48,38 +28,29 @@ pub fn DllMain(
 
     switch (reason) {
         .PROCESS_ATTACH => {
-            console_thread = std.Thread.spawn(.{}, allocConsole, .{}) catch null;
-            Hook.scriptRegister(@ptrCast(hinstDLL), script.scriptMain) catch |err| {
+            const scriptRegister = Hook.scriptRegister.resolve() catch |err| {
                 std.debug.print("Failed to register script due to error: {t}\n", .{err});
-                return windows.FALSE;
+                return .FALSE;
             };
+            // Resolved before registering: a script that cannot be unregistered would outlive the ASI.
+            const unregister = Hook.scriptUnregister.resolve() catch |err| {
+                std.debug.print("Failed to unregister script due to error: {t}\n", .{err});
+                return .FALSE;
+            };
+            // Opened only after both resolves: if attach fails, detach would join a console thread that cannot start under the loader lock.
+            console.thread = std.Thread.spawn(.{}, console.alloc, .{}) catch null;
+            scriptRegister(hinstDLL, script.scriptMain);
+            scriptUnregister = unregister;
         },
         .PROCESS_DETACH => {
-            Hook.scriptUnregister(@ptrCast(hinstDLL)) catch |err| {
-                std.debug.print("Failed to unregister script due to error: {t}\n", .{err});
-                return windows.FALSE;
-            };
-            if (console_thread) |thread| {
-                _ = FreeConsole();
-                thread.join();
-            }
+            if (scriptUnregister) |unregister| unregister(hinstDLL);
+            console.free();
         },
         else => {},
     }
 
-    return windows.TRUE;
+    return .TRUE;
 }
-
-pub extern "kernel32" fn AllocConsole() callconv(.winapi) windows.BOOL;
-
-pub extern "kernel32" fn AttachConsole(dwProcessId: windows.DWORD) callconv(.winapi) windows.BOOL;
-
-pub extern "kernel32" fn FreeConsole() callconv(.winapi) windows.BOOL;
-
-pub extern "kernel32" fn SetConsoleScreenBufferSize(
-    hConsoleOutput: windows.HANDLE,
-    dwSize: windows.COORD,
-) callconv(.winapi) windows.BOOL;
 
 pub extern "user32" fn MessageBoxA(
     hWnd: ?windows.HWND,
@@ -182,8 +153,71 @@ pub extern "user32" fn MessageBoxA(
     },
 ) callconv(.winapi) c_int;
 
-test "root" {
-    const testing = std.testing;
+/// Console window the log goes to.
+const console = struct {
+    extern "kernel32" fn AttachConsole(
+        dwProcessId: windows.DWORD,
+    ) callconv(.winapi) windows.BOOL;
 
-    testing.refAllDeclsRecursive(@This());
+    extern "kernel32" fn AllocConsole() callconv(.winapi) windows.BOOL;
+
+    extern "kernel32" fn GetStdHandle(
+        nStdHandle: windows.DWORD,
+    ) callconv(.winapi) ?windows.HANDLE;
+
+    extern "kernel32" fn SetConsoleScreenBufferSize(
+        hConsoleOutput: windows.HANDLE,
+        dwSize: windows.COORD,
+    ) callconv(.winapi) windows.BOOL;
+
+    extern "kernel32" fn FreeConsole() callconv(.winapi) windows.BOOL;
+
+    /// `GetStdHandle` argument for the standard output device, `(DWORD)-11`.
+    const STD_OUTPUT_HANDLE: windows.DWORD = @bitCast(@as(i32, -11));
+
+    /// Thread running `alloc`, joined by `free`.
+    var thread: ?std.Thread = null;
+
+    /// Tries to attach to an existing console, or allocates a new one.
+    /// Runs in separate thread to avoid blocking the main thread.
+    fn alloc() void {
+        // Try to attach to an existing console.
+        while (AttachConsole(windows.GetCurrentProcessId()) == .FALSE) {
+            // If handle is invalid, there is no console to attach to.
+            if (windows.GetLastError() != windows.Win32Error.INVALID_HANDLE) {
+                break;
+            }
+
+            // Attach failed because there is no console, so allocate a new one.
+            _ = AllocConsole();
+        }
+
+        // Increase the console buffer size to allow more scrollback.
+        const output = GetStdHandle(STD_OUTPUT_HANDLE) orelse return;
+        if (output == windows.INVALID_HANDLE_VALUE) return;
+        _ = SetConsoleScreenBufferSize(
+            output,
+            windows.COORD{ .X = 80, .Y = 2560 },
+        );
+    }
+
+    /// Detaches from the console and waits for `alloc` to finish.
+    fn free() void {
+        if (thread) |t| {
+            _ = FreeConsole();
+            t.join();
+        }
+    }
+};
+
+test "every declaration compiles" {
+    const testing = std.testing;
+    const natives = @import("natives.zig");
+
+    // Each public declaration of natives.zig is a namespace struct; referencing its functions analyses every generated native.
+    inline for (comptime std.meta.declarations(natives)) |decl| {
+        testing.refAllDecls(@field(natives, decl.name));
+    }
+    testing.refAllDecls(@This());
+    testing.refAllDecls(script);
 }
