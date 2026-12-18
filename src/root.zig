@@ -19,6 +19,8 @@ pub const std_options_debug_io: std.Io = log_file.io;
 
 /// Resolved on process attach before the script is registered, so detach can always unregister it; null if the script was never registered.
 var scriptUnregister: ?Hook.scriptUnregister.Fn = null;
+/// Resolved on process attach together with the register export, so detach can always unregister the keyboard handler; null if it was never registered.
+var keyboardHandlerUnregister: ?Hook.keyboardHandlerUnregister.Fn = null;
 
 pub fn DllMain(
     hinstDLL: win32.HINSTANCE,
@@ -49,8 +51,16 @@ pub fn DllMain(
             };
             scriptRegister(hinstDLL, script.scriptMain);
             scriptUnregister = unregister;
+            // Only F11 needs the keyboard handler, so the script runs without it.
+            if (Hook.load(.{ .keyboardHandlerRegister, .keyboardHandlerUnregister })) |keyboard| {
+                keyboard.keyboardHandlerRegister(script.onKeyboard);
+                keyboardHandlerUnregister = keyboard.keyboardHandlerUnregister;
+            } else {
+                std.debug.print("Failed to register the keyboard handler, F11 will not reset the leg\n", .{});
+            }
         },
         .PROCESS_DETACH => {
+            if (keyboardHandlerUnregister) |unregister| unregister(script.onKeyboard);
             if (scriptUnregister) |unregister| unregister(hinstDLL);
             log_file.close();
         },
