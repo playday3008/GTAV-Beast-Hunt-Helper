@@ -11,6 +11,7 @@ const win32 = @import("win32.zig");
 
 const log = std.log.scoped(.script);
 
+const CHECKPOINT_COUNT = globals.CHECKPOINT_COUNT;
 const MAX_PATH_COUNT = globals.MAX_PATH_COUNT;
 const NODES_PER_PATH = globals.NODES_PER_PATH;
 
@@ -130,7 +131,10 @@ fn resetVisited() void {
 
     // Fill visited nodes paths with false where node exists
     for (g.sBHPath.data, 0..) |path, i| {
-        for (0..path.length) |j| {
+        // Script ints only use the low 32 bits of a global slot, and the length comes from game memory
+        const pathLength: i32 = @bitCast(@as(u32, @truncate(path.length)));
+        const length: usize = @intCast(std.math.clamp(pathLength, 0, NODES_PER_PATH));
+        for (0..length) |j| {
             const node = &visitedPathsNodes[i][j];
             if (node.* == null) {
                 node.* = false;
@@ -218,7 +222,15 @@ fn update() Hook.Error!void {
     {
         const currentCP = g.iSPInitBitset.BEAST_CURRENT_CHECKPOINT;
         const nextCP = g.iSPInitBitset.BEAST_NEXT_CHECKPOINT;
-        const pathIndex = g.iBHPathIndexes.data[currentCP].data[nextCP];
+
+        // Both are 4-bit fields, so they can hold values past the last checkpoint
+        if (currentCP >= CHECKPOINT_COUNT or nextCP >= CHECKPOINT_COUNT) {
+            log.warn("Invalid checkpoints {d} and {d}", .{ currentCP, nextCP });
+            return;
+        }
+
+        // Script ints only use the low 32 bits of a global slot
+        const pathIndex: i32 = @truncate(g.iBHPathIndexes.data[currentCP].data[nextCP]);
 
         // Path index can be -1 if there's no valid path between checkpoints
         if (pathIndex < 0 or pathIndex >= MAX_PATH_COUNT) {
@@ -228,6 +240,13 @@ fn update() Hook.Error!void {
         const index: usize = @intCast(pathIndex);
         const path = g.sBHPath.data[index];
         const visitedNodes = &visitedPathsNodes[index];
+
+        const pathLength: i32 = @bitCast(@as(u32, @truncate(path.length)));
+        if (pathLength < 1 or pathLength > NODES_PER_PATH) {
+            log.warn("Invalid length {d} of path {d}", .{ pathLength, index });
+            return;
+        }
+        const length: usize = @intCast(pathLength);
 
         // Draw path from current to next checkpoint through all nodes
         {
@@ -246,7 +265,7 @@ fn update() Hook.Error!void {
 
             // Last node to next checkpoint
             try Natives.Graphics.drawLine(
-                path.nodes[path.length - 1],
+                path.nodes[length - 1],
                 nextCheckpointPos,
                 255,
                 0,
@@ -255,7 +274,7 @@ fn update() Hook.Error!void {
             );
 
             // Between nodes
-            for (0..path.length - 1) |i| {
+            for (0..length - 1) |i| {
                 const node1 = path.nodes[i];
                 const node2 = path.nodes[i + 1];
 
@@ -316,13 +335,13 @@ fn update() Hook.Error!void {
         {
             var visitedCount: usize = 0;
             var unvisitedCount: usize = 0;
-            for (0..path.length) |j| {
+            for (0..length) |j| {
                 if (visitedNodes[j]) |v| {
                     if (v) visitedCount += 1 else unvisitedCount += 1;
                 }
             }
 
-            for (0..path.length) |i| {
+            for (0..length) |i| {
                 const node = path.nodes[i];
 
                 if (visitedNodes[i]) |visited| {
