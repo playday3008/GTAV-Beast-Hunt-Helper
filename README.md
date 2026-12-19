@@ -33,6 +33,7 @@ so video guides aren't very helpful, but this mod is.
       - Meet a couple of spheres:
          - <b style="color:cyan">Cyan</b> - start checkpoint of the leg, then the next path node (that's where you need to go).
          - <b style="color:orange">Orange</b> - next checkpoint (that's where you need to go after path nodes are done).
+      - Read a status line at the bottom of the screen that names the line to follow and its target, e.g. `Follow cyan: path node 2/4`, or says `Paused in vehicle`.
 9. Follow the <b style="color:cyan">cyan</b> line to the start checkpoint of the leg first (the <b style="color:cyan">cyan</b> sphere), then to each path node, and when no more path nodes are left, follow the <b style="color:orange">orange</b> line to the next checkpoint (the <b style="color:orange">orange</b> sphere).
       - The game counts nothing on a leg until you have been at its start checkpoint. At a checkpoint, stand at the hint and look at it: the game only counts the checkpoint once the hint is on screen. A help text reminds you when you are near one.
       - The hunt runs only on foot, on a bicycle, or in a Voltic or a Dilettante. In any other vehicle the game pauses it, and so does the mod: the lines stay, but nothing counts until you get out. A help text says so. You can still drive or ride between targets: get out at each one (the start checkpoint, every path node and the next checkpoint), close enough that the rule below does not send you back.
