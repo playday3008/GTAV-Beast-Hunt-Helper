@@ -68,6 +68,51 @@ test lookup {
     try std.testing.expectEqual(null, lookup(.enhanced, .{ .major = 1, .minor = 0, .build = 1200, .revision = 0 }));
 }
 
+/// Newest build of an edition's offsets table, with its offsets.
+pub const Latest = struct {
+    /// Game version of the build, `1.0.<build>.<revision>`.
+    version: Hook.GameVersionInfo,
+    /// Offsets of the globals in the build.
+    offsets: globals.Offsets,
+};
+
+/// Build with the highest build and revision in the edition's table, with its offsets.
+pub fn latest(
+    /// Edition whose table to search.
+    edition: Edition,
+) Latest {
+    const groups: []const Group = switch (edition) {
+        .legacy => &legacy,
+        .enhanced => &enhanced,
+    };
+    var newest = groups[0].builds[0];
+    var newestOffsets = groups[0].offsets;
+    for (groups) |group| {
+        for (group.builds) |build| {
+            if (build.build > newest.build or (build.build == newest.build and build.revision > newest.revision)) {
+                newest = build;
+                newestOffsets = group.offsets;
+            }
+        }
+    }
+    return .{
+        .version = .{ .major = 1, .minor = 0, .build = newest.build, .revision = newest.revision },
+        .offsets = newestOffsets,
+    };
+}
+
+test latest {
+    const legacy3889: Hook.GameVersionInfo = .{ .major = 1, .minor = 0, .build = 3889, .revision = 0 };
+    const legacyLatest = latest(.legacy);
+    try std.testing.expectEqual(legacy3889, legacyLatest.version);
+    try std.testing.expectEqual(lookup(.legacy, legacy3889), legacyLatest.offsets);
+
+    const enhanced1158: Hook.GameVersionInfo = .{ .major = 1, .minor = 0, .build = 1158, .revision = 16 };
+    const enhancedLatest = latest(.enhanced);
+    try std.testing.expectEqual(enhanced1158, enhancedLatest.version);
+    try std.testing.expectEqual(lookup(.enhanced, enhanced1158), enhancedLatest.offsets);
+}
+
 /// Game version `1.0.<build>.<revision>`.
 const Build = struct { build: u16, revision: u16 };
 
