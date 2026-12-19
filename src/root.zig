@@ -84,6 +84,7 @@ test "every declaration compiles" {
     testing.refAllDecls(@import("Leg.zig"));
     testing.refAllDecls(@import("offsets.zig"));
     testing.refAllDecls(script);
+    testing.refAllDecls(@import("status_line.zig"));
     testing.refAllDecls(win32);
     testing.refAllDecls(win32.kernel32);
     testing.refAllDecls(win32.user32);

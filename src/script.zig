@@ -9,6 +9,7 @@ const Natives = @import("natives.zig");
 const globals = @import("globals.zig");
 const Leg = @import("Leg.zig");
 const offsets = @import("offsets.zig");
+const status_line = @import("status_line.zig");
 const win32 = @import("win32.zig");
 
 const log = std.log.scoped(.script);
@@ -16,10 +17,21 @@ const log = std.log.scoped(.script);
 const CHECKPOINT_COUNT = globals.CHECKPOINT_COUNT;
 const MAX_PATH_COUNT = globals.MAX_PATH_COUNT;
 const NODES_PER_PATH = globals.NODES_PER_PATH;
+const CYAN = status_line.CYAN;
+const ORANGE = status_line.ORANGE;
 
 // Constants
 /// Radius of the sphere marking the start checkpoint or the next path node, kept small so it does not hide the spot.
 const PATH_NODE_SPHERE_RADIUS = 4.0;
+/// Font of the status line.
+const STATUS_LINE_FONT = 4;
+/// Text scale of the status line.
+const STATUS_LINE_SCALE = 0.4;
+/// Horizontal centre of the status line, as a fraction of the screen width.
+const STATUS_LINE_X = 0.5;
+/// Distance from the top of the status line to the bottom edge of the safe zone, as a fraction of the screen height.
+/// It is about the height of one line of text at `STATUS_LINE_SCALE`.
+const STATUS_LINE_HEIGHT = 0.035;
 
 pub fn scriptMain() callconv(.c) void {
     log.debug("Script entry point called", .{});
@@ -361,9 +373,9 @@ fn update() Hook.Error!void {
                     .y = 2,
                     .z = 2,
                 },
-                255,
-                255 / 2,
-                0,
+                ORANGE[0],
+                ORANGE[1],
+                ORANGE[2],
                 255 / 4,
                 false,
                 true,
@@ -378,9 +390,9 @@ fn update() Hook.Error!void {
             try Natives.Graphics.drawLine(
                 playerPos,
                 nextCheckpointPos,
-                255,
-                255 / 2,
-                0,
+                ORANGE[0],
+                ORANGE[1],
+                ORANGE[2],
                 255,
             );
         }
@@ -418,21 +430,26 @@ fn update() Hook.Error!void {
             try Natives.Graphics.drawMarkerSphere(
                 targetPos,
                 PATH_NODE_SPHERE_RADIUS,
-                0,
-                255,
-                255,
+                CYAN[0],
+                CYAN[1],
+                CYAN[2],
                 1.0 / 3.0,
             );
 
             try Natives.Graphics.drawLine(
                 playerPos,
                 targetPos,
-                0,
-                255,
-                255,
+                CYAN[0],
+                CYAN[1],
+                CYAN[2],
                 255,
             );
         }
+
+        // Name the line to follow, after this frame's progress
+        var statusBuf: [status_line.BUFFER_LEN]u8 = undefined;
+        const state: status_line.State = if (huntPaused) .paused else status_line.stateOf(legProgress.target(), length, currentCP, nextCP);
+        try drawStatusLine(status_line.format(&statusBuf, state));
     }
 }
 
@@ -490,4 +507,21 @@ fn warnInvalidPath(
     }
     lastInvalidPath = state;
     log.warn(format, args);
+}
+
+/// Draws `line` for this frame, centred just above the bottom edge of the safe zone.
+fn drawStatusLine(
+    /// Text and colour to draw.
+    line: status_line.Line,
+) Hook.Error!void {
+    // The safe zone size is the fraction of the screen it covers, so its margin on each side is half the rest
+    const safeZoneBottom = 1.0 - (1.0 - try Natives.Graphics.getSafeZoneSize()) / 2.0;
+    try Natives.Hud.setTextFont(STATUS_LINE_FONT);
+    try Natives.Hud.setTextScale(STATUS_LINE_SCALE, STATUS_LINE_SCALE);
+    try Natives.Hud.setTextColour(line.color[0], line.color[1], line.color[2], 255);
+    try Natives.Hud.setTextCentre(true);
+    try Natives.Hud.setTextOutline();
+    try Natives.Hud.beginTextCommandDisplayText("STRING");
+    try Natives.Hud.addTextComponentSubstringPlayerName(line.text.ptr);
+    try Natives.Hud.endTextCommandDisplayText(.{ .x = STATUS_LINE_X, .y = safeZoneBottom - STATUS_LINE_HEIGHT }, 0);
 }
