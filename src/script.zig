@@ -1,5 +1,6 @@
 const std = @import("std");
 
+const build_options = @import("build_options");
 const ScriptHookZig = @import("ScriptHookZig");
 const Hook = ScriptHookZig.Hook;
 const Joaat = ScriptHookZig.Joaat;
@@ -38,8 +39,13 @@ const STATUS_LINE_X = 0.5;
 /// Distance from the top of the status line to the bottom edge of the safe zone, as a fraction of the screen height.
 /// It is about the height of one line of text at `STATUS_LINE_SCALE`.
 const STATUS_LINE_HEIGHT = 0.035;
-/// Size of the buffer that message box texts are formatted into, sentinel included.
-const MESSAGE_BUFFER_LEN = 256;
+/// Size of the UTF-8 buffer that message box texts are formatted into, sentinel included.
+/// The UTF-16 copy for the box has one more unit for its terminator.
+const MESSAGE_BUFFER_LEN = 512;
+/// Caption of every message box; the icon tells an error from a warning.
+const MESSAGE_BOX_CAPTION = std.unicode.utf8ToUtf16LeStringLiteral("Beast Hunt Helper " ++ build_options.version);
+/// Shown below every fatal message, so the player knows where to report the problem and what to attach.
+const REPORT_HINT = "Please report it at https://github.com/playday3008/GTAV-Beast-Hunt-Helper/issues and attach BeastHuntHelper.log, which the mod writes next to BeastHuntHelper.asi.";
 
 pub fn scriptMain() callconv(.c) void {
     log.debug("Script entry point called", .{});
@@ -89,7 +95,7 @@ fn main() Hook.Error!void {
 
     const versionInfo = Hook.getGameVersionInfo.orResource() catch |err| switch (err) {
         Hook.Error.GameVersionInfoUnavailable => {
-            showFatal("Could not read the game version, the script will exit. Contact the script author for support.", .{});
+            showFatal("Could not read the game version, the script will exit.", .{});
             return;
         },
         else => |e| return e,
@@ -117,7 +123,7 @@ fn main() Hook.Error!void {
         const foundBitset = if (bound != null and bound.?.layoutMatches()) try globals.findSPInitBitset(fallback.offsets.vBHCheckpoints) else null;
         const spInitBitset = foundBitset orelse {
             switch (edition) {
-                inline else => |e| showFatal("Unsupported GTA V " ++ comptime e.name() ++ " version '{f}', and the offsets of the latest supported version '{f}' do not fit. The script will exit. Contact the script author for support.", .{ versionInfo, fallback.version }),
+                inline else => |e| showFatal("Unsupported GTA V " ++ comptime e.name() ++ " version '{f}', and the offsets of the latest supported version '{f}' do not fit. The script will exit.", .{ versionInfo, fallback.version }),
             }
             return;
         };
@@ -139,7 +145,7 @@ fn main() Hook.Error!void {
     // Only the offsets of a known build can still be unbound here
     g = bound orelse {
         switch (edition) {
-            inline else => |e| showFatal("Could not read the Beast Hunt globals of GTA V " ++ comptime e.name() ++ " version '{f}', the script will exit. Contact the script author for support.", .{versionInfo}),
+            inline else => |e| showFatal("Could not read the Beast Hunt globals of GTA V " ++ comptime e.name() ++ " version '{f}', the script will exit.", .{versionInfo}),
         }
         return;
     };
@@ -173,13 +179,17 @@ fn showFatal(
     /// Format arguments; may only hold `Hook.GameVersionInfo` values, so the message length has a comptime bound.
     args: anytype,
 ) void {
+    const reportSuffix = "\n\n" ++ REPORT_HINT;
     var buf: [MESSAGE_BUFFER_LEN]u8 = undefined;
-    const text = formatMessage(&buf, fmt, args);
-    log.err("{s}", .{text});
+    // Formatted with the hint, so the comptime length check covers the whole box text
+    const text = formatMessage(&buf, fmt ++ reportSuffix, args);
+    log.err("{s}", .{text[0 .. text.len - reportSuffix.len]});
     if (fatalShown) return;
     fatalShown = true;
-    _ = win32.user32.MessageBoxA(null, text, "Error", .{
+    _ = showMessageBox(text, .{
         .icon_type = .stop,
+        .set_foreground = true,
+        .topmost = true,
     });
 }
 
@@ -205,11 +215,63 @@ fn formatMessage(
     return std.fmt.bufPrintSentinel(buf, fmt, args, 0) catch unreachable;
 }
 
+/// Shows `text` in a message box owned by the game window, with the mod's caption.
+/// Returns the button the player picked, an `ID*` value.
+fn showMessageBox(
+    /// Box text from `formatMessage`.
+    text: []const u8,
+    /// Buttons, icon and behaviour of the box.
+    style: win32.user32.MESSAGEBOX_STYLE,
+) c_int {
+    var buf: [MESSAGE_BUFFER_LEN:0]win32.WCHAR = undefined;
+    return win32.user32.MessageBoxW(gameWindow(), toUtf16(&buf, text), MESSAGE_BOX_CAPTION, style);
+}
+
+/// Main window of the game in this process, to own the message boxes; null if it is not found, then a box has no owner.
+fn gameWindow() ?win32.HWND {
+    // Read from memory dumps of Legacy 3889 and Enhanced 1158.16, where each class name appears exactly once as UTF-16
+    const class = switch (currentEdition()) {
+        .legacy => std.unicode.utf8ToUtf16LeStringLiteral("grcWindow"),
+        .enhanced => std.unicode.utf8ToUtf16LeStringLiteral("sgaWindow"),
+    };
+    // Other processes, such as another RAGE game, can have top-level windows of the same class
+    const processId = win32.kernel32.GetCurrentProcessId();
+    var window: ?win32.HWND = null;
+    while (win32.user32.FindWindowExW(null, window, class, null)) |next| : (window = next) {
+        var windowProcessId: win32.DWORD = 0;
+        _ = win32.user32.GetWindowThreadProcessId(next, &windowProcessId);
+        if (windowProcessId == processId) return next;
+    }
+    return null;
+}
+
 /// Edition of the running game: Enhanced if the process has a module named `GTA5_Enhanced.exe`, which the loader matches ignoring case, else Legacy.
 fn currentEdition() offsets.Edition {
     // The explicit `.exe` matters: for a name without an extension the loader looks for a `.dll`.
     const module = win32.kernel32.GetModuleHandleW(std.unicode.utf8ToUtf16LeStringLiteral("GTA5_Enhanced.exe"));
     return if (module != null) .enhanced else .legacy;
+}
+
+/// Converts a message box text into `buf` as zero-terminated UTF-16.
+fn toUtf16(
+    /// Buffer to convert into.
+    buf: *[MESSAGE_BUFFER_LEN:0]win32.WCHAR,
+    /// UTF-8 text from `formatMessage`.
+    text: []const u8,
+) [:0]const win32.WCHAR {
+    // UTF-16 needs at most one code unit per UTF-8 byte, so text that fit the byte buffer fits here.
+    // The text is valid UTF-8: the format string is Zig source and the versions print as digits.
+    const len = std.unicode.utf8ToUtf16Le(buf, text) catch unreachable;
+    buf[len] = 0;
+    return buf[0..len :0];
+}
+
+test toUtf16 {
+    const version: Hook.GameVersionInfo = .{ .major = 1, .minor = 0, .build = 3889, .revision = 0 };
+    var buf: [MESSAGE_BUFFER_LEN]u8 = undefined;
+    var wide: [MESSAGE_BUFFER_LEN:0]win32.WCHAR = undefined;
+    const text = toUtf16(&wide, formatMessage(&buf, "Version '{f}'", .{version}));
+    try std.testing.expectEqualSentinel(win32.WCHAR, 0, std.unicode.utf8ToUtf16LeStringLiteral("Version '1.0.3889.0'"), text);
 }
 
 /// The player's answer to `askToContinue`, null until asked.
@@ -232,9 +294,13 @@ fn askToContinue(
     var buf: [MESSAGE_BUFFER_LEN]u8 = undefined;
     const text = formatMessage(&buf, fmt, args);
     log.warn("{s}", .{text});
-    const answer = win32.user32.MessageBoxA(null, text, "Warning", .{
+    const answer = showMessageBox(text, .{
         .button_type = .yes_no,
         .icon_type = .exclamation,
+        // No, so a stray Enter does not opt into untested offsets
+        .default_button = .button2,
+        .set_foreground = true,
+        .topmost = true,
     }) == win32.user32.IDYES;
     continueAnswer = answer;
     return answer;

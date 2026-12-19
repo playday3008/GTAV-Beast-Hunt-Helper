@@ -96,17 +96,31 @@ pub const kernel32 = struct {
         lpNumberOfBytesWritten: ?*DWORD,
         lpOverlapped: ?LPOVERLAPPED,
     ) callconv(.winapi) BOOL;
+
+    pub extern "kernel32" fn GetCurrentProcessId() callconv(.winapi) DWORD;
 };
 
 pub const user32 = struct {
-    pub extern "user32" fn MessageBoxA(
+    pub extern "user32" fn MessageBoxW(
         hWnd: ?HWND,
-        lpText: ?LPCSTR,
-        lpCaption: ?LPCSTR,
+        lpText: ?LPCWSTR,
+        lpCaption: ?LPCWSTR,
         uType: MESSAGEBOX_STYLE,
     ) callconv(.winapi) c_int;
 
-    /// `uType` flags of `MessageBoxA`, the `MB_*` constants as fields.
+    pub extern "user32" fn FindWindowExW(
+        hWndParent: ?HWND,
+        hWndChildAfter: ?HWND,
+        lpszClass: ?LPCWSTR,
+        lpszWindow: ?LPCWSTR,
+    ) callconv(.winapi) ?HWND;
+
+    pub extern "user32" fn GetWindowThreadProcessId(
+        hWnd: HWND,
+        lpdwProcessId: ?*DWORD,
+    ) callconv(.winapi) DWORD;
+
+    /// `uType` flags of `MessageBoxW`, the `MB_*` constants as fields.
     pub const MESSAGEBOX_STYLE = packed struct(UINT) {
         /// Bits 0-3: Button type
         button_type: enum(u4) {
@@ -203,7 +217,7 @@ pub const user32 = struct {
         }
     };
 
-    /// Return value of `MessageBoxA` when the player picks Yes.
+    /// Return value of `MessageBoxW` when the player picks Yes.
     pub const IDYES: c_int = 6;
 
     /// Virtual-key code of the F11 key.
