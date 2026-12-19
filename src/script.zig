@@ -166,13 +166,12 @@ fn currentEdition() offsets.Edition {
 // As path state is stored here, reloading the script will reset path between checkpoints but not the checkpoints themselves.
 var legProgress: Leg.Progress = .{};
 
+/// Whether `BEAST_CALL_MADE` was set last frame, so `update` sees the frame the game clears it, which is the frame the beast calls.
+var callMade = false;
+
 fn resetVisited() void {
     legProgress.reset();
-
-    // Reset call made state
-    if (g.iSPInitBitset.BEAST_CALL_MADE) {
-        g.iSPInitBitset.BEAST_CALL_MADE = false;
-    }
+    callMade = false;
 }
 
 // Track previous state to log only on changes
@@ -183,7 +182,6 @@ var prevBeastState: struct {
     lastPeyoteDay: u3 = 0,
     currentCheckpoint: u4 = 0,
     nextCheckpoint: u4 = 0,
-    callMade: bool = false,
 } = .{};
 
 /// Whether the game paused the hunt for the vehicle the player is in, so a change is logged once.
@@ -224,7 +222,6 @@ fn update() Hook.Error!void {
         log.info("State change: BEAST_NEXT_CHECKPOINT: {d} -> {d}", .{ prevBeastState.nextCheckpoint, g.iSPInitBitset.BEAST_NEXT_CHECKPOINT });
         prevBeastState.nextCheckpoint = g.iSPInitBitset.BEAST_NEXT_CHECKPOINT;
     }
-    // Omit callMade as it's handled below
 
     if (!g.iSPInitBitset.BEAST_PEYOTES_COLLECTED or
         g.iSPInitBitset.BEAST_HUNT_COMPLETED or
@@ -243,13 +240,8 @@ fn update() Hook.Error!void {
         return;
     }
 
-    // Make a call every time
-    if (prevBeastState.callMade != g.iSPInitBitset.BEAST_CALL_MADE) {
-        prevBeastState.callMade = g.iSPInitBitset.BEAST_CALL_MADE;
-        if (!g.iSPInitBitset.BEAST_CALL_MADE) {
-            g.iSPInitBitset.BEAST_CALL_MADE = true;
-        }
-    }
+    const beastCalled = callMade and !g.iSPInitBitset.BEAST_CALL_MADE;
+    callMade = g.iSPInitBitset.BEAST_CALL_MADE;
 
     // The game counts and resets nothing while the hunt is paused, so neither does the mod
     const paused = !try huntRunsFor(playerPed);
@@ -424,7 +416,7 @@ fn update() Hook.Error!void {
                     ),
                     .end => unreachable,
                 }
-            } else if (legProgress.track(dist2)) |limit| {
+            } else if (legProgress.track(dist2, beastCalled)) |limit| {
                 log.info("Leg reset: {d:.1} m from target, limit {d:.1} m", .{ @sqrt(dist2), @sqrt(limit) });
             } else if (target.isCheckpoint() and dist2 < Leg.CHECKPOINT_RADIUS * Leg.CHECKPOINT_RADIUS) {
                 try showHelp("Stand at the hint and look at it to reach this checkpoint.");

@@ -36,20 +36,21 @@ pub const Offsets = struct {
 };
 
 /// Pointers to the Beast Hunt globals in the running game.
+/// The mod only reads these globals, so every pointer is const.
 pub const Globals = struct {
     /// Single-player bitset saved with the game.
     /// It holds the Beast Hunt flags, the last peyote day and the current and next checkpoint.
-    iSPInitBitset: *SPInitBitset,
+    iSPInitBitset: *const SPInitBitset,
     /// Positions of the `CHECKPOINT_COUNT` Beast Hunt checkpoints.
-    vBHCheckpoints: *Checkpoints,
+    vBHCheckpoints: *const Checkpoints,
     /// Index into `sBHPath` of the path between each pair of checkpoints, -1 where there is none.
-    iBHPathIndexes: *CheckpointMatrix,
+    iBHPathIndexes: *const CheckpointMatrix,
     /// Nonzero for each pair of checkpoints that walks its path from the last node to the first.
     /// The game keeps this matrix right after `iBHPathIndexes`.
-    bBHPathReversed: *CheckpointMatrix,
+    bBHPathReversed: *const CheckpointMatrix,
     /// Path slots, each with its number of nodes and up to `NODES_PER_PATH` nodes.
     /// The game stores each path once, from the lower checkpoint to the higher one.
-    sBHPath: *Paths,
+    sBHPath: *const Paths,
 
     /// Resolves the global at each of `offsets`.
     pub fn bind(offsets: Offsets) Hook.Error!Globals {
