@@ -21,6 +21,12 @@ const CYAN = status_line.CYAN;
 const ORANGE = status_line.ORANGE;
 
 // Constants
+/// Colour of the line from the start checkpoint to the first path node.
+const YELLOW = [3]u8{ 255, 255, 0 };
+/// Colour of the lines between path nodes.
+const GREEN = [3]u8{ 0, 255, 0 };
+/// Colour of the line from the last path node to the next checkpoint.
+const RED = [3]u8{ 255, 0, 0 };
 /// Radius of the sphere marking the start checkpoint or the next path node, kept small so it does not hide the spot.
 const PATH_NODE_SPHERE_RADIUS = 4.0;
 /// Font of the status line.
@@ -323,9 +329,9 @@ fn update() Hook.Error!void {
             try Natives.Graphics.drawLine(
                 currentCheckpointPos,
                 path.nodes[leg.nodeIndex(length, 0)],
-                255,
-                255,
-                0,
+                YELLOW[0],
+                YELLOW[1],
+                YELLOW[2],
                 255,
             );
 
@@ -333,9 +339,9 @@ fn update() Hook.Error!void {
             try Natives.Graphics.drawLine(
                 path.nodes[leg.nodeIndex(length, length - 1)],
                 nextCheckpointPos,
-                255,
-                0,
-                0,
+                RED[0],
+                RED[1],
+                RED[2],
                 255,
             );
 
@@ -347,9 +353,9 @@ fn update() Hook.Error!void {
                 try Natives.Graphics.drawLine(
                     node1,
                     node2,
-                    0,
-                    255,
-                    0,
+                    GREEN[0],
+                    GREEN[1],
+                    GREEN[2],
                     255,
                 );
             }
