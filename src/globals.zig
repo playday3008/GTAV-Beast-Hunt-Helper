@@ -52,21 +52,92 @@ pub const Globals = struct {
     /// The game stores each path once, from the lower checkpoint to the higher one.
     sBHPath: *const Paths,
 
-    /// Resolves the global at each of `offsets`.
-    pub fn bind(offsets: Offsets) Hook.Error!Globals {
+    /// Resolves the global at each of `offsets`, or returns null if ScriptHookV returns no global for any of them.
+    pub fn bind(offsets: Offsets) Hook.Error!?Globals {
         const getGlobalPtr = try Hook.getGlobalPtr.resolve();
         return .{
             // Get current Single Player bitset
-            .iSPInitBitset = @ptrCast(getGlobalPtr(offsets.iSPInitBitset)),
+            .iSPInitBitset = @ptrCast(getGlobalPtr(offsets.iSPInitBitset) orelse return null),
             // Get current Beast Hunt checkpoints
-            .vBHCheckpoints = @ptrCast(getGlobalPtr(offsets.vBHCheckpoints)),
+            .vBHCheckpoints = @ptrCast(getGlobalPtr(offsets.vBHCheckpoints) orelse return null),
             // Get current Beast Hunt path indexes
-            .iBHPathIndexes = @ptrCast(getGlobalPtr(offsets.iBHPathIndexes)),
+            .iBHPathIndexes = @ptrCast(getGlobalPtr(offsets.iBHPathIndexes) orelse return null),
             // Get current Beast Hunt path directions
-            .bBHPathReversed = @ptrCast(getGlobalPtr(offsets.bBHPathReversed)),
+            .bBHPathReversed = @ptrCast(getGlobalPtr(offsets.bBHPathReversed) orelse return null),
             // Get current Beast Hunt path nodes
-            .sBHPath = @ptrCast(getGlobalPtr(offsets.sBHPath)),
+            .sBHPath = @ptrCast(getGlobalPtr(offsets.sBHPath) orelse return null),
         };
+    }
+
+    /// True if the array size headers the game stores in front of each array match the expected lengths, which tells offsets of another build that clearly do not fit.
+    pub fn layoutMatches(self: Globals) bool {
+        if (self.vBHCheckpoints.size != CHECKPOINT_COUNT) return false;
+        for ([_]*const CheckpointMatrix{ self.iBHPathIndexes, self.bBHPathReversed }) |matrix| {
+            if (matrix.size != CHECKPOINT_COUNT) return false;
+            for (&matrix.data) |*row| {
+                if (row.size != CHECKPOINT_COUNT) return false;
+            }
+        }
+        if (self.sBHPath.size != MAX_PATH_COUNT) return false;
+        for (&self.sBHPath.data) |*path| {
+            if (path.size != NODES_PER_PATH) return false;
+        }
+        return true;
+    }
+
+    test layoutMatches {
+        const testing = std.testing;
+        const Fixture = struct {
+            vBHCheckpoints: Checkpoints,
+            iBHPathIndexes: CheckpointMatrix,
+            bBHPathReversed: CheckpointMatrix,
+            sBHPath: Paths,
+
+            const no_flags: SPInitBitset = @bitCast(@as(u64, 0));
+
+            /// Arrays with every size header right.
+            fn init() @This() {
+                var fixture: @This() = .{
+                    .vBHCheckpoints = std.mem.zeroes(Checkpoints),
+                    .iBHPathIndexes = std.mem.zeroes(CheckpointMatrix),
+                    .bBHPathReversed = std.mem.zeroes(CheckpointMatrix),
+                    .sBHPath = std.mem.zeroes(Paths),
+                };
+                fixture.vBHCheckpoints.size = CHECKPOINT_COUNT;
+                for ([_]*CheckpointMatrix{ &fixture.iBHPathIndexes, &fixture.bBHPathReversed }) |matrix| {
+                    matrix.size = CHECKPOINT_COUNT;
+                    for (&matrix.data) |*row| row.size = CHECKPOINT_COUNT;
+                }
+                fixture.sBHPath.size = MAX_PATH_COUNT;
+                for (&fixture.sBHPath.data) |*path| path.size = NODES_PER_PATH;
+                return fixture;
+            }
+
+            fn globals(fixture: *const @This()) Globals {
+                return .{
+                    .iSPInitBitset = &no_flags,
+                    .vBHCheckpoints = &fixture.vBHCheckpoints,
+                    .iBHPathIndexes = &fixture.iBHPathIndexes,
+                    .bBHPathReversed = &fixture.bBHPathReversed,
+                    .sBHPath = &fixture.sBHPath,
+                };
+            }
+        };
+
+        const right: Fixture = .init();
+        try testing.expect(right.globals().layoutMatches());
+
+        var checkpoints: Fixture = .init();
+        checkpoints.vBHCheckpoints.size = 12;
+        try testing.expect(!checkpoints.globals().layoutMatches());
+
+        var row: Fixture = .init();
+        row.bBHPathReversed.data[4].size = 10;
+        try testing.expect(!row.globals().layoutMatches());
+
+        var path: Fixture = .init();
+        path.sBHPath.data[63].size = 3;
+        try testing.expect(!path.globals().layoutMatches());
     }
 
     /// One of the globals in `Globals`, for choosing what `dump` prints.
@@ -181,6 +252,26 @@ pub const Globals = struct {
         std.debug.print("}};\n", .{});
     }
 };
+
+/// Finds the single-player bitset near `vBHCheckpoints` and returns its global index, or null unless exactly one global fits.
+/// The game saves the bitset in a struct right after five fixed-size `int[3]` arrays and right before another one.
+/// Every script array keeps its size in the slot before its first element, so six slots at fixed distances around the bitset hold 3, a pattern that marks the bitset and nothing else in the searched window.
+/// No script sets a bit above 22 of the bitset, so a global with a higher bit set is not taken for it.
+/// It fails closed: without exactly one match it returns null rather than a guess.
+pub fn findSPInitBitset(
+    /// Global index of `vBHCheckpoints`, whose layout already matched.
+    vBHCheckpoints: c_int,
+) Hook.Error!?c_int {
+    const getGlobalPtr = try Hook.getGlobalPtr.resolve();
+    const firstCandidate = vBHCheckpoints + SP_INIT_BITSET_MIN_DELTA;
+    var cells: [SP_INIT_BITSET_WINDOW_LEN]?u64 = undefined;
+    for (&cells, 0..) |*cell, i| {
+        const global = firstCandidate - SP_INIT_BITSET_CELLS_BEFORE + @as(c_int, @intCast(i));
+        cell.* = if (getGlobalPtr(global)) |ptr| ptr.* else null;
+    }
+    const position = matchSPInitBitset(&cells) orelse return null;
+    return firstCandidate + @as(c_int, @intCast(position));
+}
 
 /// Single Player init bitset, `iSPInitBitset`.
 const SPInitBitset = packed struct(u64) {
@@ -310,3 +401,88 @@ const Paths = extern struct {
         }
     }
 };
+
+/// Smallest distance from `vBHCheckpoints` at which `findSPInitBitset` looks for the single-player bitset.
+const SP_INIT_BITSET_MIN_DELTA = 13250;
+/// Largest distance from `vBHCheckpoints` at which `findSPInitBitset` looks for the single-player bitset.
+const SP_INIT_BITSET_MAX_DELTA = 13400;
+/// Distances from the single-player bitset to the size headers of the `int[3]` arrays around it, in ascending order.
+const SP_INIT_BITSET_HEADER_OFFSETS = [_]comptime_int{ -25, -21, -17, -13, -9, 1 };
+/// Size header value of the `int[3]` arrays around the single-player bitset.
+const SP_INIT_BITSET_HEADER_VALUE = 3;
+/// Bits 23..63 of the single-player bitset, which no script ever sets.
+const SP_INIT_BITSET_UNUSED_BITS: u64 = ~@as(u64, 0) << 23;
+/// Number of candidate positions for the single-player bitset, both ends of the window included.
+const SP_INIT_BITSET_CANDIDATES = SP_INIT_BITSET_MAX_DELTA - SP_INIT_BITSET_MIN_DELTA + 1;
+/// Number of globals `findSPInitBitset` reads before the first candidate, down to its first header.
+const SP_INIT_BITSET_CELLS_BEFORE = -SP_INIT_BITSET_HEADER_OFFSETS[0];
+/// Number of globals `findSPInitBitset` reads: every candidate plus the headers before the first one and after the last one.
+const SP_INIT_BITSET_WINDOW_LEN = SP_INIT_BITSET_CELLS_BEFORE + SP_INIT_BITSET_CANDIDATES + SP_INIT_BITSET_HEADER_OFFSETS[SP_INIT_BITSET_HEADER_OFFSETS.len - 1];
+
+/// Returns the window position of the only candidate with every header around it and bits 23..63 clear, or null if no candidate or more than one has.
+/// Window position `p` stands for the global `vBHCheckpoints + SP_INIT_BITSET_MIN_DELTA + p`.
+fn matchSPInitBitset(
+    /// Globals from `vBHCheckpoints + SP_INIT_BITSET_MIN_DELTA + SP_INIT_BITSET_HEADER_OFFSETS[0]` on, `SP_INIT_BITSET_WINDOW_LEN` of them, null where a global could not be read.
+    cells: []const ?u64,
+) ?usize {
+    std.debug.assert(cells.len == SP_INIT_BITSET_WINDOW_LEN);
+    var found: ?usize = null;
+    candidates: for (0..SP_INIT_BITSET_CANDIDATES) |position| {
+        inline for (SP_INIT_BITSET_HEADER_OFFSETS) |offset| {
+            const header = cells[position + (SP_INIT_BITSET_CELLS_BEFORE + offset)] orelse continue :candidates;
+            if (header != SP_INIT_BITSET_HEADER_VALUE) continue :candidates;
+        }
+        const value = cells[position + SP_INIT_BITSET_CELLS_BEFORE] orelse continue;
+        if (value & SP_INIT_BITSET_UNUSED_BITS != 0) continue;
+        if (found != null) return null;
+        found = position;
+    }
+    return found;
+}
+
+test matchSPInitBitset {
+    const testing = std.testing;
+    const Window = struct {
+        cells: [SP_INIT_BITSET_WINDOW_LEN]?u64 = @splat(0),
+
+        /// Sets every header around the candidate at window position `position`.
+        fn mark(window: *@This(), position: usize) void {
+            inline for (SP_INIT_BITSET_HEADER_OFFSETS) |offset| {
+                window.cells[position + (SP_INIT_BITSET_CELLS_BEFORE + offset)] = SP_INIT_BITSET_HEADER_VALUE;
+            }
+        }
+
+        /// Cell of the candidate at window position `position`.
+        fn candidate(window: *@This(), position: usize) *?u64 {
+            return &window.cells[position + SP_INIT_BITSET_CELLS_BEFORE];
+        }
+    };
+    // Window position of the bitset at the distance from `vBHCheckpoints` that Legacy 3889 and Enhanced 1158 use
+    const latest = 13303 - SP_INIT_BITSET_MIN_DELTA;
+
+    var unique: Window = .{};
+    unique.mark(latest);
+    try testing.expectEqual(latest, matchSPInitBitset(&unique.cells));
+
+    var shifted: Window = .{};
+    shifted.mark(latest + 2);
+    try testing.expectEqual(latest + 2, matchSPInitBitset(&shifted.cells));
+
+    const none: Window = .{};
+    try testing.expectEqual(null, matchSPInitBitset(&none.cells));
+
+    var two: Window = .{};
+    two.mark(latest);
+    two.mark(latest + 40);
+    try testing.expectEqual(null, matchSPInitBitset(&two.cells));
+
+    var highBit: Window = .{};
+    highBit.mark(latest);
+    highBit.candidate(latest).* = 1 << 23;
+    try testing.expectEqual(null, matchSPInitBitset(&highBit.cells));
+
+    var missingHeader: Window = .{};
+    missingHeader.mark(latest);
+    missingHeader.candidate(latest + 1).* = null;
+    try testing.expectEqual(null, matchSPInitBitset(&missingHeader.cells));
+}

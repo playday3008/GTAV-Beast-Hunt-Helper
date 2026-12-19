@@ -183,6 +183,9 @@ pub const user32 = struct {
         }
     };
 
+    /// Return value of `MessageBoxA` when the player picks Yes.
+    pub const IDYES: c_int = 6;
+
     /// Virtual-key code of the F11 key.
     pub const VK_F11: DWORD = 0x7A;
 };

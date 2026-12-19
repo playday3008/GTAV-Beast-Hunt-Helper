@@ -38,6 +38,8 @@ const STATUS_LINE_X = 0.5;
 /// Distance from the top of the status line to the bottom edge of the safe zone, as a fraction of the screen height.
 /// It is about the height of one line of text at `STATUS_LINE_SCALE`.
 const STATUS_LINE_HEIGHT = 0.035;
+/// Size of the buffer that message box texts are formatted into, sentinel included.
+const MESSAGE_BUFFER_LEN = 256;
 
 pub fn scriptMain() callconv(.c) void {
     log.debug("Script entry point called", .{});
@@ -96,13 +98,10 @@ fn main() Hook.Error!void {
     const edition = currentEdition();
     log.info("Detected GTA V {s} {f} (ScriptHookV: {?s})", .{ edition.name(), versionInfo, scriptHookVersion });
 
-    g_offset = offsets.lookup(edition, versionInfo) orelse {
-        // TODO: Scan globals for known values to auto-detect offsets
-        switch (edition) {
-            inline else => |e| showFatal("Unsupported GTA V " ++ comptime e.name() ++ " version '{f}', the script will exit. Contact the script author for support.", .{versionInfo}),
-        }
-        return;
-    };
+    // On a build missing from the tables, the offsets of the latest supported build of the same edition are tried instead
+    const known = offsets.lookup(edition, versionInfo);
+    const fallback = offsets.latest(edition);
+    g_offset = known orelse fallback.offsets;
 
     log.debug("Setting up global pointers with offsets:", .{});
     log.debug("\tiSPInitBitset   = {d}", .{g_offset.iSPInitBitset});
@@ -111,7 +110,39 @@ fn main() Hook.Error!void {
     log.debug("\tbBHPathReversed = {d}", .{g_offset.bBHPathReversed});
     log.debug("\tsBHPath         = {d}", .{g_offset.sBHPath});
 
-    g = try globals.Globals.bind(g_offset);
+    var bound = try globals.Globals.bind(g_offset);
+
+    if (known == null) {
+        // The bitset has no size header of its own and can move while the arrays stay put, so it is searched for instead
+        const foundBitset = if (bound != null and bound.?.layoutMatches()) try globals.findSPInitBitset(fallback.offsets.vBHCheckpoints) else null;
+        const spInitBitset = foundBitset orelse {
+            switch (edition) {
+                inline else => |e| showFatal("Unsupported GTA V " ++ comptime e.name() ++ " version '{f}', and the offsets of the latest supported version '{f}' do not fit. The script will exit. Contact the script author for support.", .{ versionInfo, fallback.version }),
+            }
+            return;
+        };
+        if (spInitBitset != fallback.offsets.iSPInitBitset) {
+            log.warn("Found iSPInitBitset at global {d} instead of {d}", .{ spInitBitset, fallback.offsets.iSPInitBitset });
+            g_offset.iSPInitBitset = spInitBitset;
+            bound = try globals.Globals.bind(g_offset);
+        }
+        const tryFallback = switch (edition) {
+            inline else => |e| askToContinue("GTA V " ++ comptime e.name() ++ " version '{f}' is not supported. Its Beast Hunt globals still look like those of version '{f}', so the mod can try them, but it may show wrong lines or wrong progress. Continue anyway?", .{ versionInfo, fallback.version }),
+        };
+        if (!tryFallback) {
+            log.info("Player declined to try the offsets of version {f}, the script will exit", .{fallback.version});
+            return;
+        }
+        log.warn("Trying the offsets of GTA V {s} {f} on unsupported version {f}", .{ edition.name(), fallback.version, versionInfo });
+    }
+
+    // Only the offsets of a known build can still be unbound here
+    g = bound orelse {
+        switch (edition) {
+            inline else => |e| showFatal("Could not read the Beast Hunt globals of GTA V " ++ comptime e.name() ++ " version '{f}', the script will exit. Contact the script author for support.", .{versionInfo}),
+        }
+        return;
+    };
 
     log.debug("Global pointers initialized successfully", .{});
 
@@ -131,29 +162,47 @@ fn main() Hook.Error!void {
     }
 }
 
-/// Logs the message as an error and shows it in a message box.
+/// Whether a fatal message box was already shown in this game process.
+/// ScriptHookV restarts the script on every save load, and the box should not repeat.
+var fatalShown = false;
+
+/// Logs the message as an error every time, and shows it in a message box once per game process.
 fn showFatal(
     /// Message format string, checked at comptime to fit the message buffer.
     comptime fmt: []const u8,
     /// Format arguments; may only hold `Hook.GameVersionInfo` values, so the message length has a comptime bound.
     args: anytype,
 ) void {
-    var buf: [256]u8 = undefined;
-    comptime {
-        const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-        for (fields) |field| {
-            if (field.type != Hook.GameVersionInfo) @compileError("showFatal only formats Hook.GameVersionInfo arguments");
-        }
-        // Each version prints as at most "65535.65535.65535.65535", plus one byte for the sentinel.
-        if (fmt.len + fields.len * "65535.65535.65535.65535".len + 1 > buf.len) {
-            @compileError("showFatal buffer too small for: " ++ fmt);
-        }
-    }
-    const text = std.fmt.bufPrintSentinel(&buf, fmt, args, 0) catch unreachable;
+    var buf: [MESSAGE_BUFFER_LEN]u8 = undefined;
+    const text = formatMessage(&buf, fmt, args);
     log.err("{s}", .{text});
+    if (fatalShown) return;
+    fatalShown = true;
     _ = win32.user32.MessageBoxA(null, text, "Error", .{
         .icon_type = .stop,
     });
+}
+
+/// Formats a message box text into `buf`.
+fn formatMessage(
+    /// Buffer to format into.
+    buf: *[MESSAGE_BUFFER_LEN]u8,
+    /// Message format string, checked at comptime to fit the message buffer.
+    comptime fmt: []const u8,
+    /// Format arguments; may only hold `Hook.GameVersionInfo` values, so the message length has a comptime bound.
+    args: anytype,
+) [:0]const u8 {
+    comptime {
+        const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
+        for (fields) |field| {
+            if (field.type != Hook.GameVersionInfo) @compileError("formatMessage only formats Hook.GameVersionInfo arguments");
+        }
+        // Each version prints as at most "65535.65535.65535.65535", plus one byte for the sentinel.
+        if (fmt.len + fields.len * "65535.65535.65535.65535".len + 1 > MESSAGE_BUFFER_LEN) {
+            @compileError("formatMessage buffer too small for: " ++ fmt);
+        }
+    }
+    return std.fmt.bufPrintSentinel(buf, fmt, args, 0) catch unreachable;
 }
 
 /// Edition of the running game: Enhanced if the process has a module named `GTA5_Enhanced.exe`, which the loader matches ignoring case, else Legacy.
@@ -161,6 +210,34 @@ fn currentEdition() offsets.Edition {
     // The explicit `.exe` matters: for a name without an extension the loader looks for a `.dll`.
     const module = win32.kernel32.GetModuleHandleW(std.unicode.utf8ToUtf16LeStringLiteral("GTA5_Enhanced.exe"));
     return if (module != null) .enhanced else .legacy;
+}
+
+/// The player's answer to `askToContinue`, null until asked.
+/// It is kept until the game quits, because ScriptHookV restarts the script on every save load.
+var continueAnswer: ?bool = null;
+
+/// Logs the question as a warning and asks it in a Yes/No message box, once per game process.
+/// Later calls show no box and return the answer given the first time.
+/// Returns whether the player picked Yes.
+fn askToContinue(
+    /// Question format string, checked at comptime to fit the message buffer.
+    comptime fmt: []const u8,
+    /// Format arguments; may only hold `Hook.GameVersionInfo` values, so the message length has a comptime bound.
+    args: anytype,
+) bool {
+    if (continueAnswer) |answer| {
+        log.info("Using the earlier answer to the question: {s}", .{if (answer) "yes" else "no"});
+        return answer;
+    }
+    var buf: [MESSAGE_BUFFER_LEN]u8 = undefined;
+    const text = formatMessage(&buf, fmt, args);
+    log.warn("{s}", .{text});
+    const answer = win32.user32.MessageBoxA(null, text, "Warning", .{
+        .button_type = .yes_no,
+        .icon_type = .exclamation,
+    }) == win32.user32.IDYES;
+    continueAnswer = answer;
+    return answer;
 }
 
 // As path state is stored here, reloading the script will reset path between checkpoints but not the checkpoints themselves.
