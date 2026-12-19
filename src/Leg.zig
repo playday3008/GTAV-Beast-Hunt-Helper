@@ -143,13 +143,15 @@ pub const Progress = struct {
 
     /// Applies the game's rule for straying from the leg to one frame of play while the hunt runs.
     /// The first frame at a target sets the limit 70 m past the target's distance, but at least 105 m.
-    /// The game shrinks it the same way with each beast call, and the mod keeps the beast calling, so each frame within the limit shrinks it too.
+    /// The game shrinks it the same way only when the beast calls.
     /// Past the limit, the game restarts the leg, unless the target is the start checkpoint, where it only sets the limit anew.
     /// Returns the squared limit the player strayed past when that restarted the leg, else null.
     pub fn track(
         self: *Progress,
         /// Squared distance from the player to the current target.
         dist2: f32,
+        /// Whether the beast called this frame, the only time the game shrinks the limit.
+        beastCalled: bool,
     ) ?f32 {
         const current = self.target();
         const limit = self.limit orelse {
@@ -157,7 +159,7 @@ pub const Progress = struct {
             return null;
         };
         if (dist2 <= limit) {
-            self.limit = shrinkLimit(limit, dist2, current.isCheckpoint());
+            if (beastCalled) self.limit = shrinkLimit(limit, dist2, current.isCheckpoint());
             return null;
         }
         if (current == .start) {
@@ -225,16 +227,16 @@ test "Progress.track sets the limit from the first distance to each target" {
     var progress: Progress = .{};
     progress.enter(.{ .from = 2, .to = 5, .reversed = false }, 3);
 
-    try testing.expectEqual(null, progress.track(200.0 * 200.0));
+    try testing.expectEqual(null, progress.track(200.0 * 200.0, false));
     try testing.expectEqual(270.0 * 270.0, progress.limit.?);
 
     progress.advance();
     try testing.expectEqual(null, progress.limit);
-    try testing.expectEqual(null, progress.track(50.0 * 50.0));
+    try testing.expectEqual(null, progress.track(50.0 * 50.0, false));
     try testing.expectEqual(120.0 * 120.0, progress.limit.?);
 
     progress.advance();
-    try testing.expectEqual(null, progress.track(10.0 * 10.0));
+    try testing.expectEqual(null, progress.track(10.0 * 10.0, false));
     try testing.expectEqual(105.0 * 105.0, progress.limit.?);
 }
 
@@ -246,19 +248,19 @@ test "Progress.track keeps the leg exactly at the limit and restarts it past the
     progress.enter(leg, 3);
     progress.advance();
     progress.advance();
-    _ = progress.track(50.0 * 50.0);
+    _ = progress.track(50.0 * 50.0, false);
 
-    try testing.expectEqual(null, progress.track(120.0 * 120.0));
+    try testing.expectEqual(null, progress.track(120.0 * 120.0, true));
     try testing.expectEqual(Target{ .node = 1 }, progress.target());
     try testing.expectEqual(120.0 * 120.0, progress.limit.?);
 
-    try testing.expectEqual(120.0 * 120.0, progress.track(120.5 * 120.5).?);
+    try testing.expectEqual(120.0 * 120.0, progress.track(120.5 * 120.5, false).?);
     try testing.expectEqual(Target.start, progress.target());
     try testing.expectEqual(leg, progress.leg.?);
     try testing.expectEqual(3, progress.len);
     try testing.expectEqual(null, progress.limit);
 
-    try testing.expectEqual(null, progress.track(120.5 * 120.5));
+    try testing.expectEqual(null, progress.track(120.5 * 120.5, false));
     try testing.expectEqual(190.5 * 190.5, progress.limit.?);
 }
 
@@ -268,19 +270,19 @@ test "Progress.track shrinks the limit as the player closes in and never grows i
     var progress: Progress = .{};
     progress.enter(.{ .from = 2, .to = 5, .reversed = false }, 3);
     progress.advance();
-    _ = progress.track(100.0 * 100.0);
+    _ = progress.track(100.0 * 100.0, false);
     try testing.expectEqual(170.0 * 170.0, progress.limit.?);
 
-    try testing.expectEqual(null, progress.track(60.0 * 60.0));
+    try testing.expectEqual(null, progress.track(60.0 * 60.0, true));
     try testing.expectEqual(130.0 * 130.0, progress.limit.?);
 
-    try testing.expectEqual(null, progress.track(100.0 * 100.0));
+    try testing.expectEqual(null, progress.track(100.0 * 100.0, true));
     try testing.expectEqual(130.0 * 130.0, progress.limit.?);
 
-    try testing.expectEqual(null, progress.track(20.0 * 20.0));
+    try testing.expectEqual(null, progress.track(20.0 * 20.0, true));
     try testing.expectEqual(105.0 * 105.0, progress.limit.?);
 
-    try testing.expectEqual(105.0 * 105.0, progress.track(106.0 * 106.0).?);
+    try testing.expectEqual(105.0 * 105.0, progress.track(106.0 * 106.0, false).?);
     try testing.expectEqual(Target.start, progress.target());
 }
 
@@ -289,16 +291,16 @@ test "Progress.track only recomputes the limit past it while the target is the s
 
     var progress: Progress = .{};
     progress.enter(.{ .from = 2, .to = 5, .reversed = false }, 3);
-    _ = progress.track(10.0 * 10.0);
+    _ = progress.track(10.0 * 10.0, false);
     try testing.expectEqual(105.0 * 105.0, progress.limit.?);
 
-    try testing.expectEqual(null, progress.track(106.0 * 106.0));
+    try testing.expectEqual(null, progress.track(106.0 * 106.0, false));
     try testing.expectEqual(Target.start, progress.target());
     try testing.expectEqual(176.0 * 176.0, progress.limit.?);
 
-    try testing.expectEqual(null, progress.track(30.0 * 30.0));
+    try testing.expectEqual(null, progress.track(30.0 * 30.0, true));
     try testing.expectEqual(176.0 * 176.0, progress.limit.?);
-    try testing.expectEqual(null, progress.track(36.0 * 36.0));
+    try testing.expectEqual(null, progress.track(36.0 * 36.0, true));
     try testing.expectEqual(106.0 * 106.0, progress.limit.?);
 }
 
@@ -310,15 +312,44 @@ test "Progress.track restarts the leg from the end checkpoint stage" {
     progress.advance();
     progress.advance();
     try testing.expectEqual(Target.end, progress.target());
-    _ = progress.track(200.0 * 200.0);
+    _ = progress.track(200.0 * 200.0, false);
 
-    try testing.expectEqual(null, progress.track(40.0 * 40.0));
+    try testing.expectEqual(null, progress.track(40.0 * 40.0, true));
     try testing.expectEqual(110.0 * 110.0, progress.limit.?);
-    try testing.expectEqual(null, progress.track(30.0 * 30.0));
+    try testing.expectEqual(null, progress.track(30.0 * 30.0, true));
     try testing.expectEqual(110.0 * 110.0, progress.limit.?);
 
-    try testing.expectEqual(110.0 * 110.0, progress.track(111.0 * 111.0).?);
+    try testing.expectEqual(110.0 * 110.0, progress.track(111.0 * 111.0, false).?);
     try testing.expectEqual(Target.start, progress.target());
+}
+
+test "Progress.track keeps the limit until the beast calls" {
+    const testing = std.testing;
+
+    var progress: Progress = .{};
+    progress.enter(.{ .from = 2, .to = 5, .reversed = false }, 3);
+    progress.advance();
+
+    try testing.expectEqual(null, progress.track(200.0 * 200.0, false));
+    try testing.expectEqual(270.0 * 270.0, progress.limit.?);
+    try testing.expectEqual(null, progress.track(100.0 * 100.0, false));
+    try testing.expectEqual(270.0 * 270.0, progress.limit.?);
+    try testing.expectEqual(null, progress.track(100.0 * 100.0, true));
+    try testing.expectEqual(170.0 * 170.0, progress.limit.?);
+}
+
+test "Progress.track does not restart past a limit the beast never shrank" {
+    const testing = std.testing;
+
+    var progress: Progress = .{};
+    progress.enter(.{ .from = 2, .to = 5, .reversed = false }, 3);
+    progress.advance();
+
+    _ = progress.track(200.0 * 200.0, false);
+    _ = progress.track(100.0 * 100.0, false);
+    try testing.expectEqual(null, progress.track(260.0 * 260.0, false));
+    try testing.expectEqual(1, progress.step);
+    try testing.expectEqual(270.0 * 270.0, progress.limit.?);
 }
 
 test "Progress restarts when the leg changes" {
