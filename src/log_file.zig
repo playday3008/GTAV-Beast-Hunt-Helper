@@ -114,10 +114,10 @@ var stderr_writer: Io.File.Writer = .initStreaming(.{ .handle = win32.INVALID_HA
 fn openPath(path: [:0]const win32.WCHAR) void {
     stderr_writer.file.handle = win32.kernel32.CreateFileW(
         path,
-        win32.kernel32.GENERIC_WRITE,
+        .{ .GENERIC = .{ .WRITE = true } },
         .{ .READ = true },
         null,
-        win32.kernel32.CREATE_ALWAYS,
+        .CREATE_ALWAYS,
         .{ .NORMAL = true },
         null,
     );

@@ -24,6 +24,32 @@ pub const LPCWSTR = w.LPCWSTR;
 
 pub const SRWLOCK = w.SRWLOCK;
 
+pub const OVERLAPPED = extern struct {
+    Internal: w.ULONG_PTR,
+    InternalHigh: w.ULONG_PTR,
+    u: extern union {
+        s: extern struct {
+            Offset: w.DWORD,
+            OffsetHigh: w.DWORD,
+        },
+        Pointer: ?w.PVOID,
+    },
+    hEvent: ?w.HANDLE,
+};
+pub const LPOVERLAPPED = *OVERLAPPED;
+
+pub const FILE = struct {
+    /// `dwCreationDisposition` of `CreateFileW`.
+    /// Not `std.os.windows.FILE.CREATE_DISPOSITION`, which holds the `NtCreateFile` values: the same numbers mean different dispositions there.
+    pub const CREATION_DISPOSITION = enum(DWORD) {
+        CREATE_NEW = 1,
+        CREATE_ALWAYS = 2,
+        OPEN_EXISTING = 3,
+        OPEN_ALWAYS = 4,
+        TRUNCATE_EXISTING = 5,
+    };
+};
+
 pub const INVALID_HANDLE_VALUE = w.INVALID_HANDLE_VALUE;
 pub const PATH_MAX_WIDE = w.PATH_MAX_WIDE;
 
@@ -46,7 +72,7 @@ pub const kernel32 = struct {
         dwDesiredAccess: w.ACCESS_MASK,
         dwShareMode: w.FILE.SHARE,
         lpSecurityAttributes: ?*w.SECURITY_ATTRIBUTES,
-        dwCreationDisposition: DWORD,
+        dwCreationDisposition: FILE.CREATION_DISPOSITION,
         dwFlagsAndAttributes: w.FILE.ATTRIBUTE,
         hTemplateFile: ?HANDLE,
     ) callconv(.winapi) HANDLE;
@@ -68,14 +94,8 @@ pub const kernel32 = struct {
         lpBuffer: LPCVOID,
         nNumberOfBytesToWrite: DWORD,
         lpNumberOfBytesWritten: ?*DWORD,
-        lpOverlapped: ?LPVOID,
+        lpOverlapped: ?LPOVERLAPPED,
     ) callconv(.winapi) BOOL;
-
-    /// `CreateFileW` access right `GENERIC_WRITE`.
-    pub const GENERIC_WRITE: w.ACCESS_MASK = .{ .GENERIC = .{ .WRITE = true } };
-
-    /// `CreateFileW` disposition: create the file, or truncate it if it exists.
-    pub const CREATE_ALWAYS: DWORD = 2;
 };
 
 pub const user32 = struct {
