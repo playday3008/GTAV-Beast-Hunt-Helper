@@ -106,7 +106,7 @@ pub const user32 = struct {
         lpText: ?LPCWSTR,
         lpCaption: ?LPCWSTR,
         uType: MESSAGEBOX_STYLE,
-    ) callconv(.winapi) c_int;
+    ) callconv(.winapi) MESSAGEBOX_RESULT;
 
     pub extern "user32" fn FindWindowExW(
         hWndParent: ?HWND,
@@ -120,105 +120,135 @@ pub const user32 = struct {
         lpdwProcessId: ?*DWORD,
     ) callconv(.winapi) DWORD;
 
-    /// `uType` flags of `MessageBoxW`, the `MB_*` constants as fields.
+    /// `uType` flags of `MessageBoxW`, the `MB_*` constants without the `MB_` prefix.
     pub const MESSAGEBOX_STYLE = packed struct(UINT) {
-        /// Bits 0-3: Button type
-        button_type: enum(u4) {
-            /// MB_OK
-            ok = 0x0,
-            /// MB_OKCANCEL
-            ok_cancel = 0x1,
-            /// MB_ABORTRETRYIGNORE
-            abort_retry_ignore = 0x2,
-            /// MB_YESNOCANCEL
-            yes_no_cancel = 0x3,
-            /// MB_YESNO
-            yes_no = 0x4,
-            /// MB_RETRYCANCEL
-            retry_cancel = 0x5,
-            /// MB_CANCELTRYCONTINUE
-            cancel_try_continue = 0x6,
+        /// Bits 0-3, `MB_TYPEMASK` (0xF): the buttons.
+        TYPE: enum(u4) {
+            /// `MB_OK` (0x0)
+            OK = 0,
+            /// `MB_OKCANCEL` (0x1)
+            OKCANCEL = 1,
+            /// `MB_ABORTRETRYIGNORE` (0x2)
+            ABORTRETRYIGNORE = 2,
+            /// `MB_YESNOCANCEL` (0x3)
+            YESNOCANCEL = 3,
+            /// `MB_YESNO` (0x4)
+            YESNO = 4,
+            /// `MB_RETRYCANCEL` (0x5)
+            RETRYCANCEL = 5,
+            /// `MB_CANCELTRYCONTINUE` (0x6)
+            CANCELTRYCONTINUE = 6,
             _,
-        } = .ok,
+        } = .OK,
 
-        /// Bits 4-7: Icon type
-        icon_type: enum(u4) {
-            none = 0x0,
-            /// MB_ICONSTOP / MB_ICONERROR / MB_ICONHAND (0x10)
-            stop = 0x1,
-            /// MB_ICONQUESTION (0x20)
-            question = 0x2,
-            /// MB_ICONEXCLAMATION / MB_ICONWARNING (0x30)
-            exclamation = 0x3,
-            /// MB_ICONINFORMATION / MB_ICONASTERISK (0x40)
-            information = 0x4,
+        /// Bits 4-7, `MB_ICONMASK` (0xF0): the icon.
+        ICON: enum(u4) {
+            /// No icon (0x0).
+            NONE = 0,
+            /// `MB_ICONHAND` (0x10)
+            HAND = 1,
+            /// `MB_ICONQUESTION` (0x20)
+            QUESTION = 2,
+            /// `MB_ICONEXCLAMATION` (0x30)
+            EXCLAMATION = 3,
+            /// `MB_ICONASTERISK` (0x40)
+            ASTERISK = 4,
+            /// `MB_USERICON` (0x80)
+            USERICON = 8,
             _,
-        } = .none,
 
-        /// Bits 8-11: Default button
-        default_button: enum(u4) {
-            /// MB_DEFBUTTON1
-            button1 = 0x0,
-            /// MB_DEFBUTTON2
-            button2 = 0x1,
-            /// MB_DEFBUTTON3
-            button3 = 0x2,
-            /// MB_DEFBUTTON4
-            button4 = 0x3,
+            /// `MB_ICONERROR` (0x10), the same icon as `HAND`.
+            pub const ERROR: @This() = .HAND;
+            /// `MB_ICONSTOP` (0x10), the same icon as `HAND`.
+            pub const STOP: @This() = .HAND;
+            /// `MB_ICONWARNING` (0x30), the same icon as `EXCLAMATION`.
+            pub const WARNING: @This() = .EXCLAMATION;
+            /// `MB_ICONINFORMATION` (0x40), the same icon as `ASTERISK`.
+            pub const INFORMATION: @This() = .ASTERISK;
+        } = .NONE,
+
+        /// Bits 8-11, `MB_DEFMASK` (0xF00): the default button.
+        DEFBUTTON: enum(u4) {
+            /// `MB_DEFBUTTON1` (0x0)
+            BUTTON1 = 0,
+            /// `MB_DEFBUTTON2` (0x100)
+            BUTTON2 = 1,
+            /// `MB_DEFBUTTON3` (0x200)
+            BUTTON3 = 2,
+            /// `MB_DEFBUTTON4` (0x300)
+            BUTTON4 = 3,
             _,
-        } = .button1,
+        } = .BUTTON1,
 
-        /// Bits 12-13: Modality
-        modality: enum(u2) {
-            /// MB_APPLMODAL
-            application = 0x0,
-            /// MB_SYSTEMMODAL
-            system = 0x1,
-            /// MB_TASKMODAL
-            task = 0x2,
+        /// Bits 12-13, `MB_MODEMASK` (0x3000): the modality.
+        MODE: enum(u2) {
+            /// `MB_APPLMODAL` (0x0)
+            APPLMODAL = 0,
+            /// `MB_SYSTEMMODAL` (0x1000)
+            SYSTEMMODAL = 1,
+            /// `MB_TASKMODAL` (0x2000)
+            TASKMODAL = 2,
             _,
-        } = .application,
+        } = .APPLMODAL,
 
-        /// Bit 14: MB_HELP (0x4000)
-        help: bool = false,
-
-        /// Bit 15: Reserved
-        _reserved1: u1 = 0,
-
-        /// Bit 16: MB_SETFOREGROUND (0x10000)
-        set_foreground: bool = false,
-
-        /// Bit 17: MB_DEFAULT_DESKTOP_ONLY (0x20000)
-        default_desktop_only: bool = false,
-
-        /// Bit 18: MB_TOPMOST (0x40000)
-        topmost: bool = false,
-
-        /// Bit 19: MB_RIGHT (0x80000)
-        right: bool = false,
-
-        /// Bit 20: MB_RTLREADING (0x100000)
-        rtl_reading: bool = false,
-
-        /// Bit 21: MB_SERVICE_NOTIFICATION (0x200000)
-        service_notification: bool = false,
-
-        /// Bits 22-31: Reserved
-        _reserved2: u10 = 0,
-
-        /// Convert to raw UINT value for Windows API
-        pub fn toUint(self: @This()) UINT {
-            return @bitCast(self);
-        }
-
-        /// Create from raw UINT value
-        pub fn fromUint(value: UINT) @This() {
-            return @bitCast(value);
-        }
+        /// Bit 14, `MB_HELP` (0x4000).
+        HELP: bool = false,
+        /// Bit 15, `MB_NOFOCUS` (0x8000).
+        NOFOCUS: bool = false,
+        /// Bit 16, `MB_SETFOREGROUND` (0x10000).
+        SETFOREGROUND: bool = false,
+        /// Bit 17, `MB_DEFAULT_DESKTOP_ONLY` (0x20000).
+        DEFAULT_DESKTOP_ONLY: bool = false,
+        /// Bit 18, `MB_TOPMOST` (0x40000).
+        TOPMOST: bool = false,
+        /// Bit 19, `MB_RIGHT` (0x80000).
+        RIGHT: bool = false,
+        /// Bit 20, `MB_RTLREADING` (0x100000).
+        RTLREADING: bool = false,
+        /// Bit 21, `MB_SERVICE_NOTIFICATION` (0x200000).
+        SERVICE_NOTIFICATION: bool = false,
+        _: u10 = 0,
     };
 
-    /// Return value of `MessageBoxW` when the player picks Yes.
-    pub const IDYES: c_int = 6;
+    test MESSAGEBOX_STYLE {
+        const bits = struct {
+            fn of(style: MESSAGEBOX_STYLE) UINT {
+                return @bitCast(style);
+            }
+        }.of;
+        try std.testing.expectEqual(0x4, bits(.{ .TYPE = .YESNO }));
+        try std.testing.expectEqual(0x6, bits(.{ .TYPE = .CANCELTRYCONTINUE }));
+        try std.testing.expectEqual(0x10, bits(.{ .ICON = .HAND }));
+        try std.testing.expectEqual(0x30, bits(.{ .ICON = .EXCLAMATION }));
+        try std.testing.expectEqual(0x80, bits(.{ .ICON = .USERICON }));
+        try std.testing.expectEqual(0x100, bits(.{ .DEFBUTTON = .BUTTON2 }));
+        try std.testing.expectEqual(0x2000, bits(.{ .MODE = .TASKMODAL }));
+        try std.testing.expectEqual(0x4000, bits(.{ .HELP = true }));
+        try std.testing.expectEqual(0x8000, bits(.{ .NOFOCUS = true }));
+        try std.testing.expectEqual(0x10000, bits(.{ .SETFOREGROUND = true }));
+        try std.testing.expectEqual(0x20000, bits(.{ .DEFAULT_DESKTOP_ONLY = true }));
+        try std.testing.expectEqual(0x40000, bits(.{ .TOPMOST = true }));
+        try std.testing.expectEqual(0x80000, bits(.{ .RIGHT = true }));
+        try std.testing.expectEqual(0x100000, bits(.{ .RTLREADING = true }));
+        try std.testing.expectEqual(0x200000, bits(.{ .SERVICE_NOTIFICATION = true }));
+    }
+
+    /// Return value of `MessageBoxW`, the `ID*` constants without the `ID` prefix: the button the player picked; 0, outside the named values, if the call failed.
+    pub const MESSAGEBOX_RESULT = enum(c_int) {
+        OK = 1,
+        CANCEL = 2,
+        ABORT = 3,
+        RETRY = 4,
+        IGNORE = 5,
+        YES = 6,
+        NO = 7,
+        CLOSE = 8,
+        HELP = 9,
+        TRYAGAIN = 10,
+        CONTINUE = 11,
+        TIMEOUT = 32000,
+        _,
+    };
 
     /// Virtual-key code of the F11 key.
     pub const VK_F11: DWORD = 0x7A;
