@@ -187,9 +187,9 @@ fn showFatal(
     if (fatalShown) return;
     fatalShown = true;
     _ = showMessageBox(text, .{
-        .icon_type = .stop,
-        .set_foreground = true,
-        .topmost = true,
+        .ICON = .ERROR,
+        .SETFOREGROUND = true,
+        .TOPMOST = true,
     });
 }
 
@@ -216,13 +216,13 @@ fn formatMessage(
 }
 
 /// Shows `text` in a message box owned by the game window, with the mod's caption.
-/// Returns the button the player picked, an `ID*` value.
+/// Returns the button the player picked.
 fn showMessageBox(
     /// Box text from `formatMessage`.
     text: []const u8,
     /// Buttons, icon and behaviour of the box.
     style: win32.user32.MESSAGEBOX_STYLE,
-) c_int {
+) win32.user32.MESSAGEBOX_RESULT {
     var buf: [MESSAGE_BUFFER_LEN:0]win32.WCHAR = undefined;
     return win32.user32.MessageBoxW(gameWindow(), toUtf16(&buf, text), MESSAGE_BOX_CAPTION, style);
 }
@@ -295,13 +295,13 @@ fn askToContinue(
     const text = formatMessage(&buf, fmt, args);
     log.warn("{s}", .{text});
     const answer = showMessageBox(text, .{
-        .button_type = .yes_no,
-        .icon_type = .exclamation,
+        .TYPE = .YESNO,
+        .ICON = .EXCLAMATION,
         // No, so a stray Enter does not opt into untested offsets
-        .default_button = .button2,
-        .set_foreground = true,
-        .topmost = true,
-    }) == win32.user32.IDYES;
+        .DEFBUTTON = .BUTTON2,
+        .SETFOREGROUND = true,
+        .TOPMOST = true,
+    }) == .YES;
     continueAnswer = answer;
     return answer;
 }
