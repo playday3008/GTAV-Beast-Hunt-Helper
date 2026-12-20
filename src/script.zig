@@ -218,7 +218,7 @@ fn formatMessage(
     return std.fmt.bufPrintSentinel(buf, fmt, args, 0) catch unreachable;
 }
 
-/// Shows `text` in a message box owned by the game window, with the mod's caption.
+/// Shows `text` in a message box without an owner window, with the mod's caption.
 /// Returns the button the player picked.
 fn showMessageBox(
     /// Box text from `formatMessage`.
@@ -227,32 +227,8 @@ fn showMessageBox(
     style: win32.user32.MESSAGEBOX_STYLE,
 ) win32.user32.MESSAGEBOX_RESULT {
     var buf: [MESSAGE_BUFFER_LEN:0]win32.WCHAR = undefined;
-    return win32.user32.MessageBoxW(gameWindow(), toUtf16(&buf, text), MESSAGE_BOX_CAPTION, style);
-}
-
-/// Main window of the game in this process, to own the message boxes; null if it is not found, then a box has no owner.
-fn gameWindow() ?win32.HWND {
-    // Read from memory dumps of Legacy 3889 and Enhanced 1158.16, where each class name appears exactly once as UTF-16
-    const class = switch (currentEdition()) {
-        .legacy => std.unicode.utf8ToUtf16LeStringLiteral("grcWindow"),
-        .enhanced => std.unicode.utf8ToUtf16LeStringLiteral("sgaWindow"),
-    };
-    // Other processes, such as another RAGE game, can have top-level windows of the same class
-    const processId = win32.kernel32.GetCurrentProcessId();
-    var window: ?win32.HWND = null;
-    while (win32.user32.FindWindowExW(null, window, class, null)) |next| : (window = next) {
-        var windowProcessId: win32.DWORD = 0;
-        _ = win32.user32.GetWindowThreadProcessId(next, &windowProcessId);
-        if (windowProcessId == processId) return next;
-    }
-    return null;
-}
-
-/// Edition of the running game: Enhanced if the process has a module named `GTA5_Enhanced.exe`, which the loader matches ignoring case, else Legacy.
-fn currentEdition() offsets.Edition {
-    // The explicit `.exe` matters: for a name without an extension the loader looks for a `.dll`.
-    const module = win32.kernel32.GetModuleHandleW(std.unicode.utf8ToUtf16LeStringLiteral("GTA5_Enhanced.exe"));
-    return if (module != null) .enhanced else .legacy;
+    // No owner: on Legacy the game window belongs to another thread, and with it as the owner the game quits while the box is open
+    return win32.user32.MessageBoxW(null, toUtf16(&buf, text), MESSAGE_BOX_CAPTION, style);
 }
 
 /// Converts a message box text into `buf` as zero-terminated UTF-16.
@@ -275,6 +251,13 @@ test toUtf16 {
     var wide: [MESSAGE_BUFFER_LEN:0]win32.WCHAR = undefined;
     const text = toUtf16(&wide, formatMessage(&buf, "Version '{f}'", .{version}));
     try std.testing.expectEqualSentinel(win32.WCHAR, 0, std.unicode.utf8ToUtf16LeStringLiteral("Version '1.0.3889.0'"), text);
+}
+
+/// Edition of the running game: Enhanced if the process has a module named `GTA5_Enhanced.exe`, which the loader matches ignoring case, else Legacy.
+fn currentEdition() offsets.Edition {
+    // The explicit `.exe` matters: for a name without an extension the loader looks for a `.dll`.
+    const module = win32.kernel32.GetModuleHandleW(std.unicode.utf8ToUtf16LeStringLiteral("GTA5_Enhanced.exe"));
+    return if (module != null) .enhanced else .legacy;
 }
 
 /// The player's answer to `askToContinue`, null until asked.

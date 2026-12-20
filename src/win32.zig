@@ -96,8 +96,6 @@ pub const kernel32 = struct {
         lpNumberOfBytesWritten: ?*DWORD,
         lpOverlapped: ?LPOVERLAPPED,
     ) callconv(.winapi) BOOL;
-
-    pub extern "kernel32" fn GetCurrentProcessId() callconv(.winapi) DWORD;
 };
 
 pub const user32 = struct {
@@ -107,18 +105,6 @@ pub const user32 = struct {
         lpCaption: ?LPCWSTR,
         uType: MESSAGEBOX_STYLE,
     ) callconv(.winapi) MESSAGEBOX_RESULT;
-
-    pub extern "user32" fn FindWindowExW(
-        hWndParent: ?HWND,
-        hWndChildAfter: ?HWND,
-        lpszClass: ?LPCWSTR,
-        lpszWindow: ?LPCWSTR,
-    ) callconv(.winapi) ?HWND;
-
-    pub extern "user32" fn GetWindowThreadProcessId(
-        hWnd: HWND,
-        lpdwProcessId: ?*DWORD,
-    ) callconv(.winapi) DWORD;
 
     /// `uType` flags of `MessageBoxW`, the `MB_*` constants without the `MB_` prefix.
     pub const MESSAGEBOX_STYLE = packed struct(UINT) {
