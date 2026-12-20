@@ -64,18 +64,21 @@ pub fn onKeyboard(
     /// Virtual-key code of the key.
     key: win32.DWORD,
     /// Repeat count, unused.
-    _: win32.WORD,
+    repeats: win32.WORD,
     /// Scan code, unused.
-    _: win32.BYTE,
+    scanCode: win32.BYTE,
     /// Whether the key is an extended key, unused.
-    _: win32.BOOL,
+    isExtended: win32.BOOL,
     /// Whether Alt is held, unused.
-    _: win32.BOOL,
+    isWithAlt: win32.BOOL,
     /// Whether the key was already down, as it is for auto-repeat.
     wasDownBefore: win32.BOOL,
     /// Whether the key is going up.
     isUpNow: win32.BOOL,
 ) callconv(.c) void {
+    // The unused parameters keep their names to document the handler signature, and are discarded so Zig does not reject them as unused.
+    _ = .{ repeats, scanCode, isExtended, isWithAlt };
+
     if (key == @intFromEnum(win32.user32.VIRTUAL_KEY.F11) and !wasDownBefore.toBool() and !isUpNow.toBool()) {
         legResetRequested.store(true, .release);
     }
