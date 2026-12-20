@@ -76,7 +76,7 @@ pub fn onKeyboard(
     /// Whether the key is going up.
     isUpNow: win32.BOOL,
 ) callconv(.c) void {
-    if (key == win32.user32.VK_F11 and !wasDownBefore.toBool() and !isUpNow.toBool()) {
+    if (key == @intFromEnum(win32.user32.VIRTUAL_KEY.F11) and !wasDownBefore.toBool() and !isUpNow.toBool()) {
         legResetRequested.store(true, .release);
     }
 }
